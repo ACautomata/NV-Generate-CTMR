@@ -1,0 +1,186 @@
+name: AI review
+
+# Two-stage AI review on every PR commit:
+#   1. PR-Agent (fast, cheaper model) reviews the PR and updates its description.
+#   2. Only on the commit that moves PR-Agent from findings to no findings,
+#      Claude Code Action runs a deeper review. The `pr-agent:clean` label
+#      records PR-Agent's previous verdict, so deep review is not re-run on
+#      every later commit that stays clean. The deep review job adds the label
+#      only after it succeeds, so a failed deep review is retried on the next
+#      clean commit.
+#
+# Required repository secret: ANTHROPIC_API_KEY (BigModel / Zhipu API key).
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+# One run per PR at a time: a newer commit cancels the older run so concurrent
+# runs cannot interleave the pr-agent:clean label updates out of order.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-agent:
+    # Fork PRs do not receive repository secrets; skip them instead of failing.
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      trigger: ${{ steps.gate.outputs.trigger }}
+    steps:
+      - name: PR Agent
+        id: pragent
+        uses: the-pr-agent/pr-agent@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          config.model: "anthropic/glm-5.4"
+          config.fallback_models: '["anthropic/glm-5.3-flash"]'
+          config.custom_model_max_tokens: "200000"
+          # Match the job timeout (360 min) so the step, not the per-call read timeout, bounds the run.
+          config.ai_timeout: "21600"
+          ANTHROPIC__KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_BASE_URL: "https://open.bigmodel.cn/api/anthropic"
+          github_action_config.enable_output: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "false"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'
+
+      - name: Check PR-Agent findings
+        id: gate
+        env:
+          REVIEW: ${{ steps.pragent.outputs.review }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          LABEL = "pr-agent:clean"
+          REPO = os.environ["GITHUB_REPOSITORY"]
+          PR = os.environ["PR_NUMBER"]
+
+          raw = os.environ.get("REVIEW", "").strip()
+          print(f"PR-Agent review output: {raw[:4000]}")
+
+          try:
+              data = json.loads(raw) if raw else None
+          except json.JSONDecodeError:
+              data = None
+
+          # PR-Agent writes the review mapping itself; also accept a {"review": {...}} wrapper.
+          review = None
+          if isinstance(data, dict):
+              review = data.get("review") if isinstance(data.get("review"), dict) else data
+
+          clean = False
+          if (
+              isinstance(review, dict)
+              and "key_issues_to_review" in review
+              and "security_concerns" in review
+          ):
+              issues = review.get("key_issues_to_review") or []
+              if isinstance(issues, str):
+                  issues = [issues] if issues.strip() else []
+              security = str(review.get("security_concerns") or "").strip().strip('"').lower()
+              security_ok = security in {"", "no", "none"}
+              clean = not issues and security_ok
+          else:
+              print("review output lacks key_issues_to_review or security_concerns; treating as not clean")
+
+          def gh(*args):
+              return subprocess.run(
+                  ["gh", *args, "--repo", REPO], text=True, capture_output=True
+              )
+
+          # The label holds PR-Agent's verdict from the previous reviewed commit.
+          # Deep review runs only when this commit turns the verdict from findings
+          # to clean; the label is set by the deep review job after it succeeds.
+          labels = gh("pr", "view", PR, "--json", "labels")
+          if labels.returncode != 0:
+              print(f"could not read PR labels ({labels.stderr.strip()}); assuming not clean before")
+              was_clean = False
+          else:
+              was_clean = any(l["name"] == LABEL for l in json.loads(labels.stdout)["labels"])
+          trigger = clean and not was_clean
+
+          if not clean and was_clean:
+              removed = gh("pr", "edit", PR, "--remove-label", LABEL)
+              if removed.returncode != 0:
+                  print(f"warning: could not remove label {LABEL}: {removed.stderr.strip()}")
+
+          print(f"clean={clean} was_clean={was_clean} trigger={trigger}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"trigger={'true' if trigger else 'false'}\n")
+          PY
+
+  claude-deep-review:
+    needs: pr-agent
+    if: needs.pr-agent.outputs.trigger == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      ANTHROPIC_BASE_URL: "https://open.bigmodel.cn/api/anthropic"
+      ANTHROPIC_MODEL: "glm-5.4[1m]"
+      ANTHROPIC_DEFAULT_OPUS_MODEL: "glm-5.4[1m]"
+      ANTHROPIC_DEFAULT_SONNET_MODEL: "glm-5.3-flash[1m]"
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "glm-5.3-flash[1m]"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Claude deep review
+        uses: ACautomata/claude-code-action@main
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            PR-Agent's quick review reported no issues on this pull request.
+            Do a deeper, independent review of the changes:
+            - Logic bugs, edge cases, regressions and concurrency problems
+            - Security implications
+            - Consistency between the PR description, the linked issue, and the actual changes
+            - Missing or inadequate tests
+            - Violations of the repository conventions documented in AGENTS.md and docs/
+
+            The PR branch is already checked out in the current working directory.
+            Use `gh pr diff` and `gh pr view` to inspect the change.
+
+            Use `gh pr comment` for a summary comment.
+            Use `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`)
+            to highlight specific code issues inline.
+            If you find no issues, post a short comment stating what you checked.
+            Only post GitHub comments - don't submit review text as messages.
+          claude_args: |
+            --model "glm-5.4[1m]"
+            --max-turns 30
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+      - name: Mark PR-Agent verdict as clean
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create pr-agent:clean --force \
+            --color 0e8a16 \
+            --description "PR-Agent found no issues on the latest commit" || true
+          gh pr edit "$PR_NUMBER" --add-label pr-agent:clean
