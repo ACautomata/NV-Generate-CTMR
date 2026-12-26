@@ -21,11 +21,18 @@ class ModelAsset:
 class ModelAssetCatalog:
     """Model and dataset file lists for each supported generate version."""
 
-    def files_for(self, generate_version: str, root_dir: str, model_only: bool = False) -> list[ModelAsset]:
+    def files_for(
+        self,
+        generate_version: str,
+        root_dir: str,
+        model_only: bool = False,
+        model_root: str | Path | None = None,
+    ) -> list[ModelAsset]:
         """Return the download assets for ``generate_version``.
 
-        Model files are addressed relative to the current directory as before;
-        dataset files are placed under ``root_dir``.
+        Dataset files are placed under ``root_dir``. Model files keep their
+        historical relative paths unless ``model_root`` is given, in which case
+        they are placed under ``model_root`` so callers do not depend on CWD.
         """
         if generate_version == "rflow-mr-brain":
             files = [
@@ -68,14 +75,16 @@ class ModelAssetCatalog:
                 files += [
                     self._asset("nvidia/NV-Generate-CT", "datasets/candidate_masks_flexible_size_and_spacing_4000.json"),
                 ]
-        return [
-            ModelAsset(
-                repo_id=asset.repo_id,
-                filename=asset.filename,
-                path=asset.path if "datasets/" not in asset.path else os.path.join(root_dir, asset.path),
-            )
-            for asset in files
-        ]
+        resolved: list[ModelAsset] = []
+        for asset in files:
+            if "datasets/" in asset.path:
+                path = os.path.join(root_dir, asset.path)
+            elif model_root is not None:
+                path = os.path.join(str(model_root), asset.path)
+            else:
+                path = asset.path
+            resolved.append(ModelAsset(repo_id=asset.repo_id, filename=asset.filename, path=path))
+        return resolved
 
     def _asset(self, repo_id: str, filename: str) -> ModelAsset:
         return ModelAsset(repo_id=repo_id, filename=filename, path=filename)
@@ -141,9 +150,15 @@ class ModelDataDownloader:
         self.downloader = downloader
         self.catalog = catalog if catalog is not None else ModelAssetCatalog()
 
-    def download(self, generate_version: str, root_dir: str, model_only: bool = False) -> list[str]:
+    def download(
+        self,
+        generate_version: str,
+        root_dir: str,
+        model_only: bool = False,
+        model_root: str | Path | None = None,
+    ) -> list[str]:
         """Download model weights (and datasets unless ``model_only``) for ``generate_version``."""
-        assets = self.catalog.files_for(generate_version, root_dir=root_dir, model_only=model_only)
+        assets = self.catalog.files_for(generate_version, root_dir=root_dir, model_only=model_only, model_root=model_root)
         saved = self.downloader.fetch(assets, overwrite=False)
         print("saved to:", saved)
         return saved

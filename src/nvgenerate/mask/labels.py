@@ -88,3 +88,17 @@ class LabelRemapper:
     def remap(self, mask: Tensor) -> Tensor:
         """Return the remapped ``mask`` (shape [B, C, ...]) on the original device."""
         return self.mapper(mask[0, ...])[None, ...].to(mask.device)
+
+
+class OrganLabelFilterer:
+    """Filter a mask to keep only the specified anatomy label ids."""
+
+    def filter(self, combine_label: Tensor, anatomy_list: Sequence[int]) -> Tensor:
+        """Zero all labels not in ``anatomy_list`` and fold the rest into 1..N ids."""
+        combine_label = combine_label.long()
+        for i in range(len(anatomy_list)):
+            organ = anatomy_list[i]
+            combine_label[combine_label == organ] = -(i + 1)
+        combine_label[combine_label > 0] = 0
+        combine_label = -combine_label
+        return combine_label

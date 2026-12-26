@@ -36,7 +36,7 @@ dev = [
 ]
 
 [project.scripts]
-# Console entry points are added as workflows move out of scripts/ into src/nvgenerate/.
+nv-generate-infer = "nvgenerate.adapter.cli.inference:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nvgenerate", "notebooks"]

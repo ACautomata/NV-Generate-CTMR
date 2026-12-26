@@ -15,6 +15,7 @@ import json
 import os
 from argparse import Namespace
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT_ENV_VAR = "NVGENERATE_REPO_ROOT"
 
@@ -60,17 +61,25 @@ class RepositoryLayout:
 
 
 class ExperimentConfigLoader:
-    """Merge environment, model and model-definition JSON files into one namespace."""
+    """Read JSON config files and merge them into one namespace."""
 
     def load(self, env_config_path: str | Path, model_config_path: str | Path, model_def_path: str | Path) -> Namespace:
         """Load three JSON config files in order; later files override earlier keys."""
         args = Namespace()
         for config_path in (env_config_path, model_config_path, model_def_path):
-            self._apply_file(Path(config_path), args)
+            self.apply_file(args, config_path)
         return args
 
-    def _apply_file(self, config_path: Path, args: Namespace) -> None:
-        with config_path.open(encoding="utf-8") as handle:
-            values = json.load(handle)
+    def read(self, config_path: str | Path) -> dict[str, Any]:
+        """Read one JSON config file into a mapping."""
+        with Path(config_path).open(encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def apply(self, args: Namespace, values: dict[str, Any]) -> None:
+        """Copy config mapping entries onto an argument namespace."""
         for key, value in values.items():
             setattr(args, key, value)
+
+    def apply_file(self, args: Namespace, config_path: str | Path) -> None:
+        """Read a JSON config file and copy its entries onto an argument namespace."""
+        self.apply(args, self.read(config_path))
