@@ -26,7 +26,7 @@ The installable package is `nv-generate-ctmr` (import name `nvgenerate`, `src/nv
 
 | Package | Version | Notes |
 |---------|---------|-------|
-| `torch` | >=2.1.0 | PyTorch with CUDA support |
+| `torch` | >=2.1.0,<2.16.0 | PyTorch with CUDA support (2.16 breaks MONAI's import) |
 | `monai` | >=1.5.0 | Required for MR support; CT works with >=1.3.2 |
 | `numpy` | >=1.24.0 | Numerical computing |
 | `scipy` | >=1.10.0 | Scientific computing |
@@ -83,7 +83,7 @@ Enable the Git Flow and Python-rule hooks for this clone:
 make hooks
 ```
 
-Run the same checks locally with `make lint` (Git Flow, Python rules, architecture, Ruff and Markdown), `make test`, and `make check` (lint + tests + notebook check); format Python with `make format`. GitHub labels, rulesets and secrets are managed by `make bootstrap` (see `docs/agents/git-flow.md`).
+Run the same checks locally with `make lint` (Git Flow, Python rules, architecture, Ruff and Markdown), `make test`, and `make check` (lint + tests + notebook check); format Python with `make format`. `make test` runs the CPU unit tests without model weights; CI installs CPU-only PyTorch wheels before running them. GitHub labels, rulesets and secrets are managed by `make bootstrap` (see `docs/agents/git-flow.md`).
 
 The tutorials live in `notebooks/` (for example `notebooks/inference_tutorial.ipynb`). Check them statically with `make notebook-check`, or execute one with `make notebook-execute NOTEBOOK=notebooks/<name>.ipynb` (requires the dev extra installed by `make setup`; not run in CI).
 

@@ -13,7 +13,8 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
-    "torch>=2.1.0",
+    # torch 2.16 removed torch.jit.interface, which monai 1.6.x imports at import time.
+    "torch>=2.1.0,<2.16.0",
     "monai>=1.5.0",
     "numpy>=1.24.0",
     "scipy>=1.10.0",
