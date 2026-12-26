@@ -9,32 +9,54 @@ from monai.utils.type_conversion import convert_to_tensor
 from torch import nn
 
 
-def _adagn_resnet_forward(self: DiffusionUNetResnetBlock, x: torch.Tensor, emb: torch.Tensor) -> torch.Tensor:
-    h = x
-    h = self.norm1(h)
-    h = self.nonlinearity(h)
+class AdaGNResnetBlockUpgrader:
+    """Upgrade MAISI UNet ResBlocks to consume an extra AdaGN conditioning embedding."""
 
-    if self.upsample is not None:
-        x = self.upsample(x)
-        h = self.upsample(h)
-    elif self.downsample is not None:
-        x = self.downsample(x)
-        h = self.downsample(h)
+    def upgrade(self, block: DiffusionUNetResnetBlock, extra_emb_dim: int) -> None:
+        """Widen ``time_emb_proj`` and bind the AdaGN scale/shift forward to the block."""
+        old_proj = block.time_emb_proj
+        old_in = old_proj.in_features
+        new_proj = nn.Linear(old_in + extra_emb_dim, block.out_channels * 2)
+        with torch.no_grad():
+            scale_weight = new_proj.weight[: block.out_channels]
+            scale_bias = new_proj.bias[: block.out_channels]
+            shift_weight = new_proj.weight[block.out_channels :]
+            shift_bias = new_proj.bias[block.out_channels :]
+            scale_weight[:, :old_in].zero_()
+            scale_bias.zero_()
+            shift_weight[:, :old_in].copy_(old_proj.weight)
+            shift_bias.copy_(old_proj.bias)
+        block.time_emb_proj = new_proj
+        block.emb_channels = old_in + extra_emb_dim
+        block.forward = types.MethodType(self.resnet_forward, block)
 
-    h = self.conv1(h)
+    def resnet_forward(self, block: DiffusionUNetResnetBlock, x: torch.Tensor, emb: torch.Tensor) -> torch.Tensor:
+        """ResNet block forward with condition-aware adaptive GroupNorm scale and shift."""
+        h = x
+        h = block.norm1(h)
+        h = block.nonlinearity(h)
 
-    if self.spatial_dims == 2:
-        scale_shift = self.time_emb_proj(self.nonlinearity(emb))[:, :, None, None]
-    else:
-        scale_shift = self.time_emb_proj(self.nonlinearity(emb))[:, :, None, None, None]
-    scale, shift = scale_shift.chunk(2, dim=1)
+        if block.upsample is not None:
+            x = block.upsample(x)
+            h = block.upsample(h)
+        elif block.downsample is not None:
+            x = block.downsample(x)
+            h = block.downsample(h)
 
-    h = self.norm2(h)
-    h = h * (1.0 + scale) + shift
-    h = self.nonlinearity(h)
-    h = self.conv2(h)
-    output: torch.Tensor = self.skip_connection(x) + h
-    return output
+        h = block.conv1(h)
+
+        if block.spatial_dims == 2:
+            scale_shift = block.time_emb_proj(block.nonlinearity(emb))[:, :, None, None]
+        else:
+            scale_shift = block.time_emb_proj(block.nonlinearity(emb))[:, :, None, None, None]
+        scale, shift = scale_shift.chunk(2, dim=1)
+
+        h = block.norm2(h)
+        h = h * (1.0 + scale) + shift
+        h = block.nonlinearity(h)
+        h = block.conv2(h)
+        output: torch.Tensor = block.skip_connection(x) + h
+        return output
 
 
 class DiffusionModelUNetMaisiAdaGN(DiffusionModelUNetMaisi):
@@ -69,27 +91,10 @@ class DiffusionModelUNetMaisiAdaGN(DiffusionModelUNetMaisi):
             nn.SiLU(),
             nn.Linear(self.adagn_context_embed_dim, self.adagn_context_embed_dim),
         )
-        self._upgrade_resblocks_to_adagn(self.adagn_context_embed_dim)
-
-    def _upgrade_resblocks_to_adagn(self, extra_emb_dim: int) -> None:
+        upgrader = AdaGNResnetBlockUpgrader()
         for module in self.modules():
-            if not isinstance(module, DiffusionUNetResnetBlock):
-                continue
-            old_proj = module.time_emb_proj
-            old_in = old_proj.in_features
-            new_proj = nn.Linear(old_in + extra_emb_dim, module.out_channels * 2)
-            with torch.no_grad():
-                scale_weight = new_proj.weight[: module.out_channels]
-                scale_bias = new_proj.bias[: module.out_channels]
-                shift_weight = new_proj.weight[module.out_channels :]
-                shift_bias = new_proj.bias[module.out_channels :]
-                scale_weight[:, :old_in].zero_()
-                scale_bias.zero_()
-                shift_weight[:, :old_in].copy_(old_proj.weight)
-                shift_bias.copy_(old_proj.bias)
-            module.time_emb_proj = new_proj
-            module.emb_channels = old_in + extra_emb_dim
-            module.forward = types.MethodType(_adagn_resnet_forward, module)
+            if isinstance(module, DiffusionUNetResnetBlock):
+                upgrader.upgrade(module, self.adagn_context_embed_dim)
 
     def _context_embedding(self, x: torch.Tensor, context: torch.Tensor | None) -> torch.Tensor:
         if context is None:

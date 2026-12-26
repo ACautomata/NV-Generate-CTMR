@@ -34,11 +34,13 @@ allowed_bases = [
   "diffusers.ModelMixin",
   "unittest.TestCase",
   "pydantic.BaseModel",
+  "monai.apps.generation.maisi.networks.diffusion_model_unet_maisi.DiffusionModelUNetMaisi",
 ]
 
 # Rule 3: extra pure-data / schema / ORM base classes exempt from the instance-attribute limit.
 exempt_attribute_bases = [
   "pydantic.BaseModel",
+  "monai.apps.generation.maisi.networks.diffusion_model_unet_maisi.DiffusionModelUNetMaisi",
 ]
 
 # Rule 5: directories that are never treated as Python packages during package-name checks.
