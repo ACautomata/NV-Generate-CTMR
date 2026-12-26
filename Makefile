@@ -10,9 +10,10 @@ REVIEW = $(PYTHON) .github/ai_review.py
 AUTOFIX = $(PYTHON) .github/review_autofix.py
 RUFF ?= ruff
 MARKDOWNLINT_VERSION ?= 0.38.0
+TIMEOUT ?= 3600
 
-.PHONY: help hooks lint lint-git lint-python lint-python-staged \
-	lint-ruff lint-format-check format markdownlint test check \
+.PHONY: help hooks setup lint lint-git lint-python lint-python-staged \
+	lint-ruff lint-format-check format markdownlint notebook-check notebook-execute test check \
 	hook-pre-commit hook-commit-msg hook-pre-push lint-pull-request \
 	bootstrap bootstrap-dry-run bootstrap-auto \
 	lifecycle-pr lifecycle-issue lifecycle-deleted-ref lifecycle-sweep \
@@ -25,6 +26,7 @@ help:
 	@echo "help                   - list available tasks"
 	@echo "hooks                  - enable local git hooks (core.hooksPath = .githooks)"
 	@echo "lint                   - run git-flow lint, Python rules lint, ruff and markdownlint"
+	@echo "setup                  - install the package with dev/notebook tools (pip install -e '.[dev]')"
 	@echo "lint-git               - check current branch, base and commit messages"
 	@echo "lint-python            - check all repo Python files for OOP/composition rules"
 	@echo "lint-python-staged     - check staged Python files only"
@@ -32,9 +34,11 @@ help:
 	@echo "lint-format-check      - check Python formatting with ruff format --check"
 	@echo "format                 - format Python with ruff and apply lint fixes"
 	@echo "markdownlint           - lint Markdown files with markdownlint-cli (requires npx)"
+	@echo "notebook-check         - statically check notebook JSON, code cells, imports and Workspace paths"
+	@echo "notebook-execute       - execute one notebook with nbclient (env: NOTEBOOK, optional: TIMEOUT)"
 	@echo "lint-pull-request      - check PR branch, target, issue link and commits (env: HEAD_BRANCH, BASE_BRANCH, PR_BODY)"
 	@echo "test                   - run the unit test suite"
-	@echo "check                  - lint + test (the same checks CI runs)"
+	@echo "check                  - lint + test + notebook-check"
 	@echo "hook-pre-commit        - run branch and staged Python checks for the pre-commit hook"
 	@echo "hook-commit-msg        - check one commit message file (env: MSG)"
 	@echo "hook-pre-push          - check pushed refs from stdin for the pre-push hook"
@@ -88,10 +92,20 @@ markdownlint:
 	@command -v npx >/dev/null 2>&1 || { echo "markdownlint: npx not found; install Node.js with npx to lint Markdown" >&2; exit 1; }
 	npx --yes markdownlint-cli@$(MARKDOWNLINT_VERSION) --config .markdownlint.yaml --ignore node_modules '**/*.md'
 
+setup:
+	$(PYTHON) -m pip install -e ".[dev]"
+
+notebook-check:
+	PYTHONPATH=src $(PYTHON) -m notebooks.check
+
+notebook-execute:
+	@test -n "$(NOTEBOOK)" || { echo "usage: make notebook-execute NOTEBOOK=notebooks/<name>.ipynb" >&2; exit 2; }
+	PYTHONPATH=src $(PYTHON) -m notebooks.execute --timeout "$(TIMEOUT)" "$(NOTEBOOK)"
+
 test:
 	$(PYTHON) -m unittest discover -s tests
 
-check: lint test
+check: lint test notebook-check
 
 hook-pre-commit:
 	$(LINT_GIT) branch

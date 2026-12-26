@@ -182,7 +182,7 @@ class PairedInferenceCommand:
         mask_models = model_loader.load_mask_models()
         logger.info("All the trained model weights have been loaded.")
 
-        sampler = self._build_sampler(args, label_dict, latent_shape, image_models, mask_models, device)
+        sampler = self.build_sampler(args, label_dict, latent_shape, image_models, mask_models, device)
         logger.info(f"The generated image/mask pairs will be saved in {args.output_dir}.")
         sampler.sample_multiple_images(args.num_output_samples)
         logger.info("MAISI image/mask generation finished")
@@ -259,7 +259,7 @@ class PairedInferenceCommand:
                 args.controllable_anatomy_size,
             )
 
-    def _build_sampler(self, args, label_dict, latent_shape, image_models, mask_models, device) -> PairedImageMaskSampler:
+    def build_sampler(self, args, label_dict, latent_shape, image_models, mask_models, device) -> PairedImageMaskSampler:
         anatomy_labels = [label_dict[organ] for organ in args.anatomy_list]
         spacing = list(args.spacing)
         output_size = list(args.output_size)
