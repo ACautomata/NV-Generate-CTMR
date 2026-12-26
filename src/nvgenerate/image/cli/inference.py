@@ -24,7 +24,6 @@ from monai.utils import set_determinism
 
 from nvgenerate.adapter.config import ExperimentConfigLoader, RepositoryLayout
 from nvgenerate.adapter.download import HuggingFaceDownloader, ModelDataDownloader
-from nvgenerate.adapter.labels import LabelMappingFile
 from nvgenerate.adapter.model_loading import InferenceModelLoader
 from nvgenerate.adapter.output import GeneratedPairWriter
 from nvgenerate.image.conditioning import ConditioningTensorBuilder
@@ -39,7 +38,7 @@ from nvgenerate.mask.anatomy import BodyRegionIndexer
 from nvgenerate.mask.augmentation import MaskAugmentor
 from nvgenerate.mask.conditioning import MaskConditioningBuilder
 from nvgenerate.mask.generation import MaskDiffusionSampler
-from nvgenerate.mask.labels import OrganLabelFilterer
+from nvgenerate.mask.labels import LabelMappingFile, OrganLabelFilterer
 from nvgenerate.mask.morphology import MaskMorphology
 from nvgenerate.mask.postprocess import MaskGenerationPostProcessor
 from nvgenerate.mask.preparation import (

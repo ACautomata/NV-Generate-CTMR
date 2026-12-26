@@ -11,7 +11,9 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -102,3 +104,20 @@ class OrganLabelFilterer:
         combine_label[combine_label > 0] = 0
         combine_label = -combine_label
         return combine_label
+
+
+class LabelMappingFile:
+    """Read a MAISI label-remap JSON file (name -> [orig_label, target_label])."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def load_pairs(self) -> list[tuple[int, int]]:
+        """Return the ``(orig, target)`` label pairs stored in the JSON file."""
+        with self.path.open(encoding="utf-8") as handle:
+            mapping_dict = json.load(handle)
+        return [(int(pair[0]), int(pair[1])) for pair in mapping_dict.values()]
+
+    def build_remapper(self) -> LabelRemapper:
+        """Build a label remapper from the JSON file."""
+        return LabelRemapper(self.load_pairs())

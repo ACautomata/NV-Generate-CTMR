@@ -4,6 +4,7 @@
 PYTHON ?= python3
 LINT_GIT = $(PYTHON) .githooks/lib/lint_git.py
 LINT_PYTHON = $(PYTHON) .githooks/lib/lint_python.py
+LINT_ARCHITECTURE = $(PYTHON) .githooks/lib/lint_architecture.py
 BOOTSTRAP = $(PYTHON) .github/bootstrap_repo.py
 LIFECYCLE = $(PYTHON) .github/branch_lifecycle.py
 REVIEW = $(PYTHON) .github/ai_review.py
@@ -12,7 +13,7 @@ RUFF ?= ruff
 MARKDOWNLINT_VERSION ?= 0.38.0
 TIMEOUT ?= 3600
 
-.PHONY: help hooks setup lint lint-git lint-python lint-python-staged \
+.PHONY: help hooks setup lint lint-git lint-python lint-python-staged lint-architecture \
 	lint-ruff lint-format-check format markdownlint notebook-check notebook-execute test check \
 	hook-pre-commit hook-commit-msg hook-pre-push lint-pull-request \
 	bootstrap bootstrap-dry-run bootstrap-auto \
@@ -25,11 +26,12 @@ TIMEOUT ?= 3600
 help:
 	@echo "help                   - list available tasks"
 	@echo "hooks                  - enable local git hooks (core.hooksPath = .githooks)"
-	@echo "lint                   - run git-flow lint, Python rules lint, ruff and markdownlint"
+	@echo "lint                   - run git-flow lint, Python rules lint, architecture lint, ruff and markdownlint"
 	@echo "setup                  - install the package with dev/notebook tools (pip install -e '.[dev]')"
 	@echo "lint-git               - check current branch, base and commit messages"
 	@echo "lint-python            - check all repo Python files for OOP/composition rules"
 	@echo "lint-python-staged     - check staged Python files only"
+	@echo "lint-architecture      - check adapter dependency direction with AST rules (AD001)"
 	@echo "lint-ruff              - run the ruff linter"
 	@echo "lint-format-check      - check Python formatting with ruff format --check"
 	@echo "format                 - format Python with ruff and apply lint fixes"
@@ -67,7 +69,7 @@ help:
 hooks:
 	$(BOOTSTRAP) --hooks-only
 
-lint: lint-git lint-python lint-ruff lint-format-check markdownlint
+lint: lint-git lint-python lint-architecture lint-ruff lint-format-check markdownlint
 
 lint-git:
 	$(LINT_GIT) check
@@ -77,6 +79,9 @@ lint-python:
 
 lint-python-staged:
 	$(LINT_PYTHON) --staged
+
+lint-architecture:
+	$(LINT_ARCHITECTURE)
 
 lint-ruff:
 	$(RUFF) check .

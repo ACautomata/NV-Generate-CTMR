@@ -22,9 +22,8 @@ import torch.distributed as dist
 
 from nvgenerate.adapter.config import ExperimentConfigLoader, RepositoryLayout
 from nvgenerate.adapter.runtime import DistributedRuntime, LoggerConfigurator
-from nvgenerate.adapter.training_data import LatentEmbeddingFileProcessor
 from nvgenerate.adapter.training_models import AutoencoderCheckpointLoader
-from nvgenerate.training.encoding import LatentVolumeEncoder
+from nvgenerate.training.encoding import LatentEmbeddingFileProcessor, LatentVolumeEncoder
 from nvgenerate.training.preprocessing import DimensionRounder
 from nvgenerate.training.transforms import TrainingDataTransformFactory
 

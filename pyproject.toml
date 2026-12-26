@@ -37,14 +37,14 @@ dev = [
 ]
 
 [project.scripts]
-nv-generate-create-training-data = "nvgenerate.adapter.cli.training_data:main"
-nv-generate-diff-infer = "nvgenerate.adapter.cli.diff_inference:main"
-nv-generate-fid = "nvgenerate.adapter.cli.fid_evaluation:main"
-nv-generate-image-infer = "nvgenerate.adapter.cli.image_inference:main"
-nv-generate-image-infer-batch = "nvgenerate.adapter.cli.image_inference_batch:main"
-nv-generate-infer = "nvgenerate.adapter.cli.inference:main"
-nv-generate-train-controlnet = "nvgenerate.adapter.cli.controlnet_training:main"
-nv-generate-train-diffusion = "nvgenerate.adapter.cli.diffusion_training:main"
+nv-generate-create-training-data = "nvgenerate.training.cli.training_data:main"
+nv-generate-diff-infer = "nvgenerate.image.cli.diff_inference:main"
+nv-generate-fid = "nvgenerate.evaluation.cli.fid_evaluation:main"
+nv-generate-image-infer = "nvgenerate.image.cli.image_inference:main"
+nv-generate-image-infer-batch = "nvgenerate.image.cli.image_inference_batch:main"
+nv-generate-infer = "nvgenerate.image.cli.inference:main"
+nv-generate-train-controlnet = "nvgenerate.controlnet.cli.controlnet_training:main"
+nv-generate-train-diffusion = "nvgenerate.training.cli.diffusion_training:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nvgenerate", "notebooks"]

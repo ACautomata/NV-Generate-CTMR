@@ -15,7 +15,7 @@
 
 Launch with torchrun, for example::
 
-    torchrun --nproc_per_node=2 -m nvgenerate.adapter.cli.fid_evaluation \\
+    torchrun --nproc_per_node=2 -m nvgenerate.evaluation.cli.fid_evaluation \\
         --model_name "radimagenet_resnet50" \\
         --real_dataset_root "path/to/datasetA" \\
         --real_filelist "path/to/filelistA.txt" \\
@@ -50,9 +50,15 @@ import torch
 import torch.distributed as dist
 
 from nvgenerate.adapter.config import RepositoryLayout
-from nvgenerate.adapter.evaluation import DistributedFeatureCollector, FeatureNetworkLoader, FidTransformBuilder
 from nvgenerate.adapter.runtime import DistributedRuntime
-from nvgenerate.evaluation.fid import LOGGER, Feature2p5dExtractor, FidScoreReporter
+from nvgenerate.evaluation.fid import (
+    LOGGER,
+    DistributedFeatureCollector,
+    Feature2p5dExtractor,
+    FeatureNetworkLoader,
+    FidScoreReporter,
+    FidTransformBuilder,
+)
 
 FID_PATH_KEYS = ("real_dataset_root", "real_filelist", "synth_dataset_root", "synth_filelist", "output_root")
 

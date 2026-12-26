@@ -31,9 +31,9 @@ from monai.utils import set_determinism
 
 from nvgenerate.adapter.config import ExperimentConfigLoader, RepositoryLayout
 from nvgenerate.adapter.model_loading import InferenceModelLoader
-from nvgenerate.adapter.user_mask import USER_MASK_FORMAT_WARNING, UserMaskLoader
 from nvgenerate.image.conditioning import ConditioningTensorBuilder
 from nvgenerate.image.mask_conditioned import MaskConditionedImageSampler
+from nvgenerate.mask.user_mask import USER_MASK_FORMAT_WARNING, UserMaskLoader
 
 IMAGE_INFERENCE_PATH_KEYS = ("trained_autoencoder_path", "trained_diffusion_path", "trained_controlnet_path", "output_dir")
 
