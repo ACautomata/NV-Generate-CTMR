@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run Git Flow validation, then the project's pre-push hooks.
+set -eu
+repo_root=$(git rev-parse --show-toplevel)
+python3 "$repo_root/scripts/lint_git.py" check
+if [ -f "$repo_root/.pre-commit-config.yaml" ]; then
+    python3 -m pre_commit run --hook-stage pre-push
+fi

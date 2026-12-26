@@ -71,11 +71,13 @@ Model weights are hosted on HuggingFace:
 
 ## Pre-commit Hooks
 
-For development, install pre-commit hooks:
+For development, install both the project's checks and the Git Flow hooks:
 
 ```bash
 pip install pre-commit
-pre-commit install
+python3 scripts/setup_repo.py --no-labels --no-rulesets
 ```
 
-This will automatically run Ruff linting and formatting checks before each commit.
+This enables `.githooks/` for this clone. The hooks run Git Flow validation and the existing pre-commit checks (Ruff, Markdown, and general file checks). GitHub labels and rulesets are managed by repository administrators with `python3 scripts/setup_repo.py --no-hooks`.
+
+For GitHub AI review, configure the repository Actions secret `ANTHROPIC_API_KEY` with the API key used by `.github/workflows/ai-review.yml`; do not commit the key to the repository.

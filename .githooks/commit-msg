@@ -1,0 +1,8 @@
+#!/bin/sh
+# Enforce Conventional Commits and the project's commit-msg hooks.
+set -eu
+repo_root=$(git rev-parse --show-toplevel)
+python3 "$repo_root/scripts/lint_git.py" message "$1"
+if [ -f "$repo_root/.pre-commit-config.yaml" ]; then
+    python3 -m pre_commit run --hook-stage commit-msg --commit-msg-filename "$1"
+fi

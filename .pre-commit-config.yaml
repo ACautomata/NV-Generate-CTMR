@@ -31,5 +31,29 @@ repos:
     hooks:
       - id: markdownlint
 
+  # Keep pre-commit and direct core.hooksPath installations consistent.
+  - repo: local
+    hooks:
+      - id: git-flow-branch
+        name: Git Flow branch name
+        entry: python3 scripts/lint_git.py branch
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: conventional-commit
+        name: Conventional Commit message
+        entry: python3 scripts/lint_git.py message
+        language: system
+        stages: [commit-msg]
+        pass_filenames: true
+        always_run: true
+      - id: git-flow-check
+        name: Git Flow branch and commits
+        entry: python3 scripts/lint_git.py check
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
+
 ci:
   autoupdate_commit_msg: "chore: pre-commit autoupdate"
