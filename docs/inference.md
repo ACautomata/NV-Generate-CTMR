@@ -17,6 +17,8 @@ CT supports a ControlNet pipeline (mask-conditioned image synthesis); MR does no
 
 ## Execute inference
 
+The commands below use the installed `nv-generate-*` console scripts (created by `make setup`); the `python -m nvgenerate.<module>.cli.<module>` module forms are listed in the skills.
+
 ### Paired CT image + mask
 
 ```bash
@@ -24,7 +26,7 @@ export MONAI_DATA_DIRECTORY=<dir_you_will_download_data>
 network="rflow"                       # or "ddpm" for ddpm-ct
 generate_version="rflow-ct"           # or "ddpm-ct"
 
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_${network}.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_${generate_version}.json \
@@ -35,7 +37,7 @@ python -m scripts.inference \
 
 Add `-x ./configs/config_trt.json` to enable TensorRT acceleration — see [Accelerated inference with TensorRT](#accelerated-inference-with-tensorrt-ct-only) below.
 
-There is currently no ControlNet for MRI — MR variability is too large to train one whole-body model. See [inference_tutorial.ipynb](../inference_tutorial.ipynb) for an end-to-end notebook walkthrough of the CT paired case.
+There is currently no ControlNet for MRI — MR variability is too large to train one whole-body model. See [notebooks/inference_tutorial.ipynb](../notebooks/inference_tutorial.ipynb) for an end-to-end notebook walkthrough of the CT paired case.
 
 ### CT image only (no mask)
 
@@ -43,8 +45,8 @@ There is currently no ControlNet for MRI — MR variability is too large to trai
 network="rflow"                       # or "ddpm" for ddpm-ct
 generate_version="rflow-ct"           # or "ddpm-ct"
 
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./" --model_only
-python -m scripts.diff_model_infer \
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./" --model_only
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -57,8 +59,8 @@ python -m scripts.diff_model_infer \
 network="rflow"
 generate_version="rflow-mr"
 
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./" --model_only
-python -m scripts.diff_model_infer \
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./" --model_only
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -73,8 +75,8 @@ Set `"modality"` in `config_maisi_diff_model_rflow-mr.json` per the [Modality co
 network="rflow"
 generate_version="rflow-mr-brain"
 
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./" --model_only
-python -m scripts.diff_model_infer \
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./" --model_only
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -88,7 +90,7 @@ Whole-brain (modality 9, 10, 11, 20) and skull-stripped (29, 30, 31, 32) outputs
 Pass an extra `-x ./configs/config_trt.json` to the CT paired-inference command:
 
 ```bash
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_rflow.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_rflow-ct.json \
@@ -198,8 +200,8 @@ The user-facing config knobs live in [`../configs/config_infer.json`](../configs
 | `modality` | Modality code — see [Modality codes](#modality-codes). |
 | `num_inference_steps` | RFlow → 30, DDPM → 1000 (mandatory; lower values warn and degrade). For the mask DM, always 1000. |
 | `cfg_guidance_scale` (in `config_maisi_diff_model_*.json`) | Image-only path: classifier-free guidance on the **modality**. CT → 0, MR → 10 (shipped defaults — keep). |
-| `cfg_guidance_scale` (in `config_infer.json`) | Paired CT path: classifier-free guidance on **tumor** presence. `0` (default) = off. `1..5` = stronger tumor enforcement. Same key name as above; semantics depend on which script reads the config. |
-| `autoencoder_sliding_window_infer_size` | AE-decode ROI per tile (paired pipeline only — hardcoded `[80,80,80]` in `diff_model_infer`). Must be divisible by 16. Larger = fewer tiles, more VRAM. |
+| `cfg_guidance_scale` (in `config_infer.json`) | Paired CT path: classifier-free guidance on **tumor** presence. `0` (default) = off. `1..5` = stronger tumor enforcement. Same key name as above; semantics depend on which command reads the config. |
+| `autoencoder_sliding_window_infer_size` | AE-decode ROI per tile (paired pipeline only — hardcoded `[80,80,80]` in `nv-generate-diff-infer`). Must be divisible by 16. Larger = fewer tiles, more VRAM. |
 | `autoencoder_sliding_window_infer_overlap` | `[0, 1)`. Higher = smoother seams, more compute. |
 | `autoencoder_tp_num_splits` | `∈ {1, 2, 4, 8, 16}`. Higher = lower per-GPU VRAM, slower. |
 
@@ -237,12 +239,12 @@ behavior unchanged and reduces model residency at the cost of CPU/GPU transfer
 time:
 
 ```bash
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_rflow.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_rflow-ct.json \
     --version rflow-ct --low-vram
 ```
 
-The same option is available on `scripts.infer_image_from_mask`,
-`scripts.infer_image_from_mask_batch`, and `scripts.diff_model_infer`.
+The same option is available on `nv-generate-image-infer`,
+`nv-generate-image-infer-batch`, and `nv-generate-diff-infer`.

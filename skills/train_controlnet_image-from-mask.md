@@ -1,11 +1,11 @@
 ---
 name: train_controlnet_image-from-mask
-description: How to train a 3D image-from-mask ControlNet with scripts.train_controlnet — for any modality (CT or MR) and any label vocabulary. Focuses on the training-data format the loop consumes (paired VAE latent embedding + combined integer label mask, the JSON data list schema, required vs conditional fields, the label→8-bit binary condition, folds, modality, multi-dataset lists) and the spatial relationship between the latent embedding and the label (the label must be on the same grid as the image that was VAE-encoded = 4× the latent per axis; the ControlNet downsamples it internally). Covers configs, single/multi-GPU launch, key knobs (n_epochs, lr, fold, weighted_loss), and outputs. Trigger when the user asks "how do I train the ControlNet", "what is the training data format / JSON schema", "what shape must the label mask be vs the embedding", "do I resample the label to match the latent and how", "how do I train a ControlNet for a new modality or vocabulary", or "which config/command trains train_controlnet".
+description: How to train a 3D image-from-mask ControlNet with nv-generate-train-controlnet — for any modality (CT or MR) and any label vocabulary. Focuses on the training-data format the loop consumes (paired VAE latent embedding + combined integer label mask, the JSON data list schema, required vs conditional fields, the label→8-bit binary condition, folds, modality, multi-dataset lists) and the spatial relationship between the latent embedding and the label (the label must be on the same grid as the image that was VAE-encoded = 4× the latent per axis; the ControlNet downsamples it internally). Covers configs, single/multi-GPU launch, key knobs (n_epochs, lr, fold, weighted_loss), and outputs. Trigger when the user asks "how do I train the ControlNet", "what is the training data format / JSON schema", "what shape must the label mask be vs the embedding", "do I resample the label to match the latent and how", "how do I train a ControlNet for a new modality or vocabulary", or "which config/command trains the ControlNet".
 ---
 
 # Training an image-from-mask ControlNet
 
-This skill covers training a 3D ControlNet with `scripts.train_controlnet`, for **any modality (CT or MR) and any label vocabulary**. It sits between:
+This skill covers training a 3D ControlNet with `nv-generate-train-controlnet` (`nvgenerate.controlnet.cli.controlnet_training`), for **any modality (CT or MR) and any label vocabulary**. It sits between:
 
 1. **Prepare data** → [`finetune_image-from-mask_data-prep`](finetune_image-from-mask_data-prep.md) produces the two per-case files (`*_emb.nii.gz`, `*_combined_label.nii.gz`) + the JSON data list.
 2. **Train** ← *you are here.*
@@ -13,20 +13,20 @@ This skill covers training a 3D ControlNet with `scripts.train_controlnet`, for 
 
 ## How training is wired
 
-`scripts/train_controlnet.py` needs a **frozen pretrained diffusion U-Net** (`trained_diffusion_path`) — *not* the ControlNet. The training:
+The ControlNet training command (`nv-generate-train-controlnet`) needs a **frozen pretrained diffusion U-Net** (`trained_diffusion_path`) — *not* the ControlNet. The training:
 
 1. Loads the frozen DM, reads its `scale_factor`, sets every U-Net param `requires_grad = False`.
 2. Builds the ControlNet and **initializes it by copying the DM's encoder/mid weights** (`copy_model_state`).
 3. Optionally loads a ControlNet checkpoint from **`existing_ckpt_filepath`** to continue/finetune. Leave it `null` to start from the DM-copied init; set it to a checkpoint path to warm-start — your choice.
 4. Trains **only** the ControlNet (AdamW, L1 loss, `PolynomialLR` power 2.0), saving after every epoch.
 
-The DM you supply must match your modality (`diff_unet_3d_rflow-ct` for CT; `diff_unet_3d_rflow-mr` for MR). The **autoencoder is not loaded by this script** — it is used earlier, in data-prep, to produce the `*_emb.nii.gz` embeddings; by training time the `image` is already a latent. (`trained_autoencoder_path` may appear in the env config but the trainer ignores it.)
+The DM you supply must match your modality (`diff_unet_3d_rflow-ct` for CT; `diff_unet_3d_rflow-mr` for MR). The **autoencoder is not loaded by this command** — it is used earlier, in data-prep, to produce the `*_emb.nii.gz` embeddings; by training time the `image` is already a latent. (`trained_autoencoder_path` may appear in the env config but the trainer ignores it.)
 
 ---
 
 ## Training data format
 
-The loop consumes **one thing per training case: a `(image, label)` pair**, listed in a JSON data list. `scripts/utils.py::prepare_maisi_controlnet_json_dataloader` loads it; the loader does **no spatial resampling** — the files must already be on compatible grids (see below).
+The loop consumes **one thing per training case: a `(image, label)` pair**, listed in a JSON data list. `ControlNetDataLoaderBuilder().build(...)` (`nvgenerate.adapter.dataloader`) loads it; the loader does **no spatial resampling** — the files must already be on compatible grids (see below).
 
 ### Per-case files
 
@@ -37,7 +37,7 @@ The loop consumes **one thing per training case: a `(image, label)` pair**, list
 
 The loader (`LoadImaged(..., ensure_channel_first=True)`) moves/adds the channel axis to the **front** in memory, so downstream the tensors are channel-first: image → `[4, X/4, Y/4, Z/4]`, label → `[1, X, Y, Z]` (`C=1`, a single integer channel). Shapes in the rest of this section use that channel-first `[C, X, Y, Z]` form.
 
-The autoencoder downsamples by **4× per spatial axis**, so a `[512, 512, 128]` image encodes to a `[4, 128, 128, 32]` latent (channel-first), while its `label` stays on the image grid → `[1, 512, 512, 128]`, i.e. 4× the latent per spatial axis. (Inside the loop that single label channel is expanded to **8 channels** by `binarize_labels` → `[8, 512, 512, 128]` — see [the condition](#the-label-vocabulary-and-how-it-becomes-the-condition) below.)
+The autoencoder downsamples by **4× per spatial axis**, so a `[512, 512, 128]` image encodes to a `[4, 128, 128, 32]` latent (channel-first), while its `label` stays on the image grid → `[1, 512, 512, 128]`, i.e. 4× the latent per spatial axis. (Inside the loop that single label channel is expanded to **8 channels** by `BinaryLabelEncoder().encode(...)` → `[8, 512, 512, 128]` — see [the condition](#the-label-vocabulary-and-how-it-becomes-the-condition) below.)
 
 ### JSON data list schema
 
@@ -71,7 +71,7 @@ Field notes (from the loader transforms):
 
 ### The label vocabulary and how it becomes the condition
 
-The `label` is a 1-channel **integer** mask. During training it is converted to the ControlNet condition by `binarize_labels` — an **8-bit binary encoding** → 8 channels (`conditioning_embedding_in_channels: 8`). That is why the ControlNet supports **up to 256 labels (0–255)**. Use the MAISI 132-class vocabulary + body `200`, plus any new-class index you assigned in data-prep. Values are integer class IDs — **never** continuous. (Label authoring, remapping, and adding a new class: see the data-prep skill.)
+The `label` is a 1-channel **integer** mask. During training it is converted to the ControlNet condition by `BinaryLabelEncoder().encode(...)` (`nvgenerate.controlnet.conditioning`) — an **8-bit binary encoding** → 8 channels (`conditioning_embedding_in_channels: 8`). That is why the ControlNet supports **up to 256 labels (0–255)**. Use the MAISI 132-class vocabulary + body `200`, plus any new-class index you assigned in data-prep. Values are integer class IDs — **never** continuous. (Label authoring, remapping, and adding a new class: see the data-prep skill.)
 
 ### Spatial relationship — label vs. embedding (important)
 
@@ -94,7 +94,7 @@ The loader orients both `image` and `label` to canonical RAS, so their axes alwa
 
 ```json
 {
-    "trained_autoencoder_path": "./models/autoencoder_v1.pt",       // present but NOT read by train_controlnet.py
+    "trained_autoencoder_path": "./models/autoencoder_v1.pt",       // present but NOT read by the training command
     "trained_diffusion_path":  "./models/diff_unet_3d_rflow-ct.pt", // frozen DM (REQUIRED, non-null)
     "existing_ckpt_filepath":  null,                                // null, or a ControlNet ckpt to warm-start
     "exp_name": "my_controlnet",                                    // names the output checkpoints
@@ -106,7 +106,7 @@ The loader orients both `image` and `label` to canonical RAS, so their axes alwa
 }
 ```
 
-> To warm-start from a ControlNet checkpoint, set **`existing_ckpt_filepath`** — the training loop reads that key (train_controlnet.py:309), *not* `trained_controlnet_path`. (The stale `environment_maisi_controlnet_train.json` uses the old `trained_controlnet_path` key, which the trainer ignores — prefer the versioned `_rflow-ct` / `_rflow-mr` / `_ddpm-ct` env configs.)
+> To warm-start from a ControlNet checkpoint, set **`existing_ckpt_filepath`** — the training loop reads that key (`ControlNetTrainingModelLoader`), *not* `trained_controlnet_path`. (The stale `environment_maisi_controlnet_train.json` uses the old `trained_controlnet_path` key, which the trainer ignores — prefer the versioned `_rflow-ct` / `_rflow-mr` / `_ddpm-ct` env configs.)
 
 ### Training config (`-c`) — the `controlnet_train` knobs
 
@@ -128,7 +128,7 @@ The shipped `config_maisi_controlnet_train_rflow-ct.json` (values as delivered �
 ```
 
 - **`weighted_loss` / `weighted_loss_label`** — up-weight the L1 loss on a small/hard ROI (e.g. a tumor). Set `weighted_loss_label` to **your** ROI/class index (the CT config ships `[23]`; the MR/ddpm configs ship `[129]`). To disable emphasis entirely, use `"weighted_loss": 1` with `"weighted_loss_label": [null]`.
-- **Region-contrastive loss** — on by default in `rflow-ct` (the `ddpm-ct` / `rflow-mr` configs omit these three keys, i.e. off). Its `remove_roi()` assumes a MAISI **tumor** ROI (`remove_tumors`); for any other vocabulary, edit `remove_roi()` in `train_controlnet.py` or set `use_region_contrasive_loss: false`.
+- **Region-contrastive loss** — on by default in `rflow-ct` (the `ddpm-ct` / `rflow-mr` configs omit these three keys, i.e. off). Its `RegionOfInterestRemover` assumes a MAISI **tumor** ROI (`TumorRemover`); for any other vocabulary, edit `RegionOfInterestRemover` in `nvgenerate.controlnet.training` or set `use_region_contrasive_loss: false`.
 
 ## Launch
 
@@ -137,14 +137,14 @@ The shipped `config_maisi_controlnet_train_rflow-ct.json` (values as delivered �
 ```bash
 network="rflow"; generate_version="rflow-ct"      # CT; or rflow-mr, or network=ddpm/generate_version=ddpm-ct
 
-python -m scripts.train_controlnet \
+nv-generate-train-controlnet \
     -t ./configs/config_network_${network}.json \
     -c ./configs/config_maisi_controlnet_train_${generate_version}.json \
     -e ./configs/environment_maisi_controlnet_train_${generate_version}.json \
     -g 1
 ```
 
-> The single-GPU snippet in [docs/training.md](../docs/training.md#execute-training) mistakenly passes the `config_maisi_diff_model_*` / `environment_maisi_diff_model_*` files — those lack a `controlnet_train` block. Use the **`*_controlnet_train_*`** configs above.
+> Use the **`*_controlnet_train_*`** configs for `-c` / `-e` — the `*_diff_model_*` files lack a `controlnet_train` block.
 
 ### Multi-GPU (torchrun / DDP)
 
@@ -155,7 +155,7 @@ export NUM_GPUS_PER_NODE=8
 network="rflow"; generate_version="rflow-ct"
 torchrun --nproc_per_node=${NUM_GPUS_PER_NODE} --nnodes=1 \
     --master_addr=localhost --master_port=1234 \
-    -m scripts.train_controlnet \
+    -m nvgenerate.controlnet.cli.controlnet_training \
     -t ./configs/config_network_${network}.json \
     -c ./configs/config_maisi_controlnet_train_${generate_version}.json \
     -e ./configs/environment_maisi_controlnet_train_${generate_version}.json \
@@ -164,7 +164,7 @@ torchrun --nproc_per_node=${NUM_GPUS_PER_NODE} --nnodes=1 \
 
 ## Version selection
 
-"AE (data-prep)" is the autoencoder used earlier to build the embeddings; "DM (`-e`)" is the frozen diffusion U-Net this script loads.
+"AE (data-prep)" is the autoencoder used earlier to build the embeddings; "DM (`-e`)" is the frozen diffusion U-Net this command loads.
 
 | `generate_version` | Network (`-t`) | AE (data-prep) | DM (`-e`) | `include_body_region` |
 |---|---|---|---|---|
@@ -196,7 +196,7 @@ TensorBoard scalars go to `tfevent_path/exp_name`. To generate with the result, 
 
 - [ ] Per case: `image` = 4-channel latent embedding, `label` = 1-channel integer mask at **4× the latent per axis** (same FOV/affine as the encoded image).
 - [ ] Label resampled with **nearest-neighbor** only — never linear/bspline.
-- [ ] `trained_diffusion_path` (frozen DM) set and **required**, matching the modality; the AE is a data-prep dependency, not read by this script. (`existing_ckpt_filepath`: `null`, or a ControlNet ckpt to warm-start.)
+- [ ] `trained_diffusion_path` (frozen DM) set and **required**, matching the modality; the AE is a data-prep dependency, not read by this command. (`existing_ckpt_filepath`: `null`, or a ControlNet ckpt to warm-start.)
 - [ ] `-c` / `-e` are the **`*_controlnet_train_*`** configs, not `*_diff_model_*`.
 - [ ] Items spread across **multiple folds** so the held-out (validation) fold isn't the whole dataset.
 - [ ] `modality` present in every entry + `modality_mapping_path` set (net uses modality conditioning).

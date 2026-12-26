@@ -8,13 +8,19 @@
 
 ## Installation
 
-### Using pip
+### From source
 
 ```bash
 git clone https://github.com/nvidia-medtech/NV-Generate-CTMR.git
 cd NV-Generate-CTMR
-pip install -e .
+make setup   # editable install with dev/notebook tools (pip install -e ".[dev]")
 ```
+
+`make setup` installs the `nvgenerate` package and the `nv-generate-*` command-line entry points. All project tasks run through the root `Makefile` (`make help` lists them).
+
+### Repository layout
+
+The installable package is `nv-generate-ctmr` (import name `nvgenerate`, `src/nvgenerate/`). The business modules `mask/`, `image/`, `controlnet/`, `training/` and `evaluation/` hold the domain logic and own their CLI entry points; `adapter/` is the outer technology layer (config loading, model construction, download, IO, runtime). Business modules may import `nvgenerate.adapter.*`, while `adapter` must not import any business module; `make lint-architecture` checks this (see `docs/adr/0005` and `docs/adr/0006`).
 
 ### Key Dependencies
 
@@ -30,7 +36,7 @@ pip install -e .
 | `einops` | >=0.7.0 | Tensor operations for model architecture |
 | `huggingface_hub` | >=0.20.0 | Model weight download |
 | `tqdm` | >=4.65.0 | Progress bars |
-| `fire` | >=0.5.0 | CLI for FID evaluation script |
+| `torchvision` | >=0.16.0 | Feature extractor for FID evaluation |
 | `tensorboard` | >=2.14.0 | Training logging |
 
 ### MONAI Version Requirements
@@ -38,7 +44,7 @@ pip install -e .
 - **For CT generation only (`ddpm-ct`, `rflow-ct`)**: `monai>=1.3.2`
 - **For MR generation (`rflow-mr`)**: `monai>=1.5.0`
 
-`pyproject.toml` specifies `monai>=1.5.0` to cover both CT and MR use cases.
+`pyproject.toml` specifies `monai>=1.5.0` to cover both CT and MR use cases. It is the single source for dependencies (`[project] dependencies`); development and notebook tools (`ruff`, `nbclient`, `nbformat`, `ipykernel`) live in the optional `dev` extra installed by `make setup`.
 
 ## GPU Requirements
 
@@ -55,13 +61,13 @@ Model weights are automatically downloaded from HuggingFace when running inferen
 
 ```bash
 # Download CT models (rflow-ct)
-python -m scripts.download_model_data --version rflow-ct --root_dir "./" --model_only
+python -m nvgenerate.adapter.download --version rflow-ct --root_dir "./" --model_only
 
 # Download MR models (rflow-mr)
-python -m scripts.download_model_data --version rflow-mr --root_dir "./" --model_only
+python -m nvgenerate.adapter.download --version rflow-mr --root_dir "./" --model_only
 
 # Download legacy CT models (ddpm-ct)
-python -m scripts.download_model_data --version ddpm-ct --root_dir "./" --model_only
+python -m nvgenerate.adapter.download --version ddpm-ct --root_dir "./" --model_only
 ```
 
 Model weights are hosted on HuggingFace:
@@ -77,6 +83,8 @@ Enable the Git Flow and Python-rule hooks for this clone:
 make hooks
 ```
 
-Run the same checks locally with `make lint` (Git Flow, Python rules, Ruff and Markdown) and `make check` (lint + tests); format Python with `make format`. GitHub labels, rulesets and secrets are managed by `make bootstrap` (see `docs/agents/git-flow.md`).
+Run the same checks locally with `make lint` (Git Flow, Python rules, architecture, Ruff and Markdown), `make test`, and `make check` (lint + tests + notebook check); format Python with `make format`. GitHub labels, rulesets and secrets are managed by `make bootstrap` (see `docs/agents/git-flow.md`).
+
+The tutorials live in `notebooks/` (for example `notebooks/inference_tutorial.ipynb`). Check them statically with `make notebook-check`, or execute one with `make notebook-execute NOTEBOOK=notebooks/<name>.ipynb` (requires the dev extra installed by `make setup`; not run in CI).
 
 For GitHub AI review, copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`; `make bootstrap` uploads it to the repository Actions secret. Do not commit the key.

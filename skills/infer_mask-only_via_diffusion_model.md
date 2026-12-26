@@ -54,7 +54,7 @@ Path A is triggered when **either** `controllable_anatomy_size` or `controllable
 controllable_anatomy_size + controllable_demographics
         │
         ▼
-prepare_anatomy_size_condition()   (LDMSampler, scripts/sample.py)
+MaskConditioningBuilder.build()   (nvgenerate.mask.conditioning, src/nvgenerate/mask/conditioning.py)
   ├─ anatomy part: fill named slot(s), rest = -1
   └─ demographics part: normalize to [0,1], missing = -1
         │
@@ -143,14 +143,14 @@ Example (for **paired inference** where `output_size = [512, 512, 768]`): chest-
 
 `mask_generation_diffusion_unet_v2.pt` — `DiffusionModelUNetMaisiAdaGN` with AdaGN cross-attention. Not compatible with the v1 DDPM checkpoint.
 
-## Relevant scripts
+## Relevant code
 
-| Script | Role |
+| Module | Role |
 |--------|------|
-| `scripts/sample_mask.py` | Core sampler: `ldm_conditional_sample_one_mask` — RFlow+CFG loop → softmax/argmax → label remap → post-process. Also defines `ANATOMY_SIZE_IDX` slot map and `_DEMOG_MAX` normalization. |
-| `scripts/sample.py` (`LDMSampler.prepare_anatomy_size_condition`) | Builds the 19-d conditioning tensor from user inputs. |
-| `scripts/adagn_unet.py` | `DiffusionModelUNetMaisiAdaGN` model definition. |
-| `scripts/inference.py` | CLI entry point that triggers Path A when `controllable_anatomy_size` is non-empty. |
+| `src/nvgenerate/mask/generation.py` (`MaskDiffusionSampler`) | Core sampler: RFlow+CFG loop → softmax/argmax → label remap → post-process (`sample(...)`). |
+| `src/nvgenerate/mask/conditioning.py` (`MaskConditioningBuilder`) | Builds the 19-d conditioning vector from user inputs; defines `ANATOMY_SIZE_IDX` and `DEMOGRAPHICS_MAX` normalization. |
+| `src/nvgenerate/adapter/adagn_unet.py` | `DiffusionModelUNetMaisiAdaGN` model definition. |
+| `src/nvgenerate/image/cli/inference.py` (`nv-generate-infer`) | CLI entry point that triggers Path A when `controllable_anatomy_size` is non-empty. |
 
 ## Related skills
 

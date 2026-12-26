@@ -5,7 +5,7 @@ description: Overview of the mask-generation stage in NV-Generate-CTMR — Path 
 
 # Mask-only generation (NV-Generate-CTMR)
 
-The mask-generation stage runs inside `scripts.inference` (not a standalone CLI — see [`infer_mask-image-paired`](infer_mask-image-paired.md)). It produces a 3D MAISI-labeled volume that conditions the image LDM. **CT-only.**
+The mask-generation stage runs inside `nv-generate-infer` (not a standalone CLI — see [`infer_mask-image-paired`](infer_mask-image-paired.md)). It produces a 3D MAISI-labeled volume that conditions the image LDM. **CT-only.**
 
 ## Path A vs Path B
 

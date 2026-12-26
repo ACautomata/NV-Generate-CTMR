@@ -1,16 +1,16 @@
 ---
 name: download-models
-description: How to download pretrained checkpoints (CT, MR, MR-Brain variants) and optional auxiliary data (mask database, anatomy-size-conditions JSON) for NV-Generate-CTMR inference. Trigger when the user asks "where are the checkpoints", "how do I download the model weights", "what does download_model_data.py do", or hits a missing-checkpoint error.
+description: How to download pretrained checkpoints (CT, MR, MR-Brain variants) and optional auxiliary data (mask database, anatomy-size-conditions JSON) for NV-Generate-CTMR inference. Trigger when the user asks "where are the checkpoints", "how do I download the model weights", "what does the model download command do", or hits a missing-checkpoint error.
 ---
 
 # Downloading pretrained models + auxiliary data
 
-This skill covers `scripts/download_model_data.py` — the entry point for fetching everything you need before running inference.
+This skill covers `python -m nvgenerate.adapter.download` (`nvgenerate.adapter.download`) — the entry point for fetching everything you need before running inference.
 
 ## TL;DR
 
 ```bash
-python -m scripts.download_model_data --version <VARIANT> --root_dir "./" [--model_only]
+python -m nvgenerate.adapter.download --version <VARIANT> --root_dir "./" [--model_only]
 ```
 
 Where `<VARIANT>` is one of `rflow-ct`, `ddpm-ct`, `rflow-mr`, `rflow-mr-brain`.
@@ -19,7 +19,7 @@ Files land under `./models/` (weights) and `./datasets/` (optional auxiliary dat
 
 ## What gets downloaded per variant
 
-Source: HuggingFace Hub via `huggingface_hub.hf_hub_download`. The script also pings each repo's `config.json` once so HuggingFace's download counter ticks.
+Source: HuggingFace Hub via `huggingface_hub.hf_hub_download`. The downloader also pings each repo's `config.json` once so HuggingFace's download counter ticks.
 
 ### `rflow-ct` (CT, Rectified Flow — recommended for CT)
 
@@ -33,8 +33,8 @@ Always downloaded (`models/`):
 
 If **`--model_only` is NOT set**, also downloads (`datasets/`):
 
-- `all_anatomy_size_conditions.json` — anatomy-size database for `prepare_anatomy_size_condition` (Path A in mask-image paired inference)
-- `all_masks_flexible_size_and_spacing_4000.zip` — training-mask database for `find_masks` (Path B)
+- `all_anatomy_size_conditions.json` — anatomy-size conditions database (Path A in mask-image paired inference)
+- `all_masks_flexible_size_and_spacing_4000.zip` — training-mask database for `MaskDatabaseFinder().find(...)` (Path B)
 - `candidate_masks_flexible_size_and_spacing_4000.json` — index for the mask DB
 
 ### `ddpm-ct` (CT, DDPM — slower but supports body_region input)
@@ -74,11 +74,11 @@ Only the image-DM stack (no mask DM, no ControlNet):
     └── candidate_masks_flexible_size_and_spacing_4000.json
 ```
 
-The paths above are exactly what the `environment_<variant>.json` configs expect, so as long as you run `download_model_data` from the repo root with `--root_dir "./"`, no path edits are needed.
+The paths above are exactly what the `environment_<variant>.json` configs expect, so as long as you run `python -m nvgenerate.adapter.download` from the repo root with `--root_dir "./"`, no path edits are needed.
 
 ## When to use `--model_only`
 
-- **Image-only inference** (`scripts.diff_model_infer`, no mask stage): pass `--model_only`. Neither the mask database nor `all_anatomy_size_conditions.json` are needed.
+- **Image-only inference** (`nv-generate-diff-infer`, no mask stage): pass `--model_only`. Neither the mask database nor `all_anatomy_size_conditions.json` are needed.
 - **Path A mask generation** (`controllable_anatomy_size` or `controllable_demographics` non-empty): pass `--model_only`. Path A builds its conditioning vector entirely from the 19-d slot map; it does not read `all_anatomy_size_conditions.json`.
 - **Path B mask generation** (`anatomy_list` + real-mask DB): **do NOT use `--model_only`**. Path B requires the mask database zip and index.
 - **Full download (default)**: omit `--model_only` only when Path B runs.
@@ -91,7 +91,7 @@ Some HuggingFace repos require you to accept their license terms before download
 - [nvidia/NV-Generate-MR](https://huggingface.co/nvidia/NV-Generate-MR) — NVIDIA Non-Commercial
 - [nvidia/NV-Generate-MR-Brain](https://huggingface.co/nvidia/NV-Generate-MR-Brain) — NVIDIA Open Model License
 
-After accepting, pass `--token YOUR_HF_TOKEN` or set `HF_TOKEN` in the environment.
+After accepting, set `HF_TOKEN` in the environment.
 
 ## Failure modes and retries
 
@@ -100,13 +100,13 @@ After accepting, pass `--token YOUR_HF_TOKEN` or set `HF_TOKEN` in the environme
 | `huggingface_hub.errors.GatedRepoError` | License not accepted | Visit repo page, accept terms, retry |
 | `requests.exceptions.ConnectionError` | Network drop | Just re-run — `hf_hub_download` resumes from cache |
 | Partial file (size mismatch) | Interrupted download | Delete the partial file in `./models/` or `./datasets/` and re-run |
-| Wrong checkpoint shape at inference | Stale cached checkpoint after a model update | Re-run with `--overwrite` (if available) or manually delete the local file |
+| Wrong checkpoint shape at inference | Stale cached checkpoint after a model update | Manually delete the local file and re-run |
 
-## Related scripts
+## Related code
 
-| Script | Role |
+| Module | Role |
 |---|---|
-| `scripts/download_model_data.py` | CLI for this skill. Contains the HF download loop (`fetch_to_hf_path_cmd`) and the per-repo counter ping (`ensure_hf_download_tracked`). |
+| `src/nvgenerate/adapter/download.py` (`python -m nvgenerate.adapter.download`) | CLI for this skill. Contains `ModelDataDownloader.download`, the HF download loop (`HuggingFaceDownloader.fetch`) and the per-repo counter ping (`HuggingFaceDownloader.ensure_hf_download_tracked`). |
 
 ## Related skills
 

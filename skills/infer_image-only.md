@@ -1,25 +1,25 @@
 ---
 name: infer_image-only
-description: How to run image-only inference (no mask, no ControlNet) with NV-Generate-CTMR. Covers picking the right model variant (rflow-ct / rflow-mr / rflow-mr-brain / ddpm-ct), choosing dim/spacing for a target field-of-view, and the modality + body-region knobs. Trigger when the user asks "how do I generate a CT image", "what dim/spacing should I use", "how do I set the FOV", "which model variant for brain MRI / abdomen CT / chest CT", or wants help running the README §2.2, §2.4, §2.5 commands.
+description: How to run image-only inference (no mask, no ControlNet) with NV-Generate-CTMR. Covers picking the right model variant (rflow-ct / rflow-mr / rflow-mr-brain / ddpm-ct), choosing dim/spacing for a target field-of-view, and the modality + body-region knobs. Trigger when the user asks "how do I generate a CT image", "what dim/spacing should I use", "how do I set the FOV", "which model variant for brain MRI / abdomen CT / chest CT", or wants help running the README §2.2, §2.5, §2.6 commands.
 ---
 
 # Image-only inference (no mask)
 
 > ## ⚠️ Why FOV matters (read this first)
 >
-> **FOV = `dim × spacing`** (mm per axis). This is the single biggest knob for output quality. The model has only seen FOVs from the **training-data distribution** for its target anatomy — asking it to synthesize at a numerically-valid but out-of-distribution FOV produces unrealistic output, even when `check_input_ct`/`check_input_mr` accept the inputs.
+> **FOV = `dim × spacing`** (mm per axis). This is the single biggest knob for output quality. The model has only seen FOVs from the **training-data distribution** for its target anatomy — asking it to synthesize at a numerically-valid but out-of-distribution FOV produces unrealistic output, even when `CtMaskInputValidator`/`MrMaskInputValidator` (`nvgenerate.mask.validation`) accept the inputs.
 >
 > **The "Recommended (dim, spacing) by anatomical target" table below is not a list of preferences** — those values are where the training data actually lives. Stay close to them; the further you deviate the worse the output.
 >
 > **Common failure mode**: user picks `dim=(256,256,256), spacing=(0.5,0.5,0.5)` to "make a high-res small volume." Validator accepts it (FOV=128mm cube). The DM produces noise because it never saw 128 mm body FOVs at training. **Fix**: match a row in the recommended table below.
 
-This skill covers running the **image-only** diffusion model — no ControlNet, no mask input. The CLI is `scripts.diff_model_infer`. Three Quick Start subsections of the README use this path:
+This skill covers running the **image-only** diffusion model — no ControlNet, no mask input. The CLI is `nv-generate-diff-infer` (`nvgenerate.image.cli.diff_inference`). Three Quick Start subsections of the README use this path:
 
 - §2.2 MR Brain Image Generation (`rflow-mr-brain`)
-- §2.4 CT Image Generation (`rflow-ct` or `ddpm-ct`)
-- §2.5 MR Image Generation (`rflow-mr`)
+- §2.5 CT Image Generation (`rflow-ct` or `ddpm-ct`)
+- §2.6 MR Image Generation (`rflow-mr`)
 
-This is distinct from the mask-image-paired pipeline in §2.3, which uses `scripts.inference` and the `LDMSampler` orchestrator (see the `infer_mask-image-paired` skill).
+This is distinct from the mask-image-paired pipeline in §2.3, which uses `nv-generate-infer` and the `PairedImageMaskSampler` orchestrator (see the `infer_mask-image-paired` skill).
 
 ## Picking a model variant
 
@@ -43,9 +43,9 @@ Each variant follows the same two-step pattern: download weights, then run infer
 network="rflow"   # or "ddpm" for ddpm-ct
 generate_version="rflow-mr-brain"   # or rflow-ct / rflow-mr / ddpm-ct
 
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./" --model_only
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./" --model_only
 
-python -m scripts.diff_model_infer \
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -62,7 +62,7 @@ Most-supported combination in the MR-RATE training set (98,769 axial T1 images i
 
 ```bash
 # 1. Download weights (one-time, ~3 GB).
-python -m scripts.download_model_data --version rflow-mr-brain --root_dir "./" --model_only
+python -m nvgenerate.adapter.download --version rflow-mr-brain --root_dir "./" --model_only
 
 # 2. Edit configs/config_maisi_diff_model_rflow-mr-brain.json so the
 #    `diffusion_unet_inference` block contains:
@@ -74,7 +74,7 @@ python -m scripts.download_model_data --version rflow-mr-brain --root_dir "./" -
 #      "random_seed": 0
 
 # 3. Run inference (single GPU).
-python -m scripts.diff_model_infer \
+nv-generate-diff-infer \
     -t ./configs/config_network_rflow.json \
     -e ./configs/environment_maisi_diff_model_rflow-mr-brain.json \
     -c ./configs/config_maisi_diff_model_rflow-mr-brain.json \
@@ -117,7 +117,7 @@ Slots are `[head, chest, abdomen, pelvis]`. `rflow-ct` / `rflow-mr` / `rflow-mr-
 
 ### 2. AE sliding-window knobs → N/A in this path
 
-`autoencoder_sliding_window_infer_size` / `_overlap` / `autoencoder_tp_num_splits` are **not exposed** by `scripts.diff_model_infer` — they're hardcoded (`roi_size=[80, 80, 80]`, `overlap=0.4`, no TP split). If you hit OOM on the AE decode, your only knob is reducing `dim`. See the GPU-memory presets table in [`infer_mask-image-paired.md`](infer_mask-image-paired.md#2-autoencoder_sliding_window_infer_size-autoencoder_sliding_window_infer_overlap-autoencoder_tp_num_splits--from-gpu-memory--output_size) if you need those.
+`autoencoder_sliding_window_infer_size` / `_overlap` / `autoencoder_tp_num_splits` are **not exposed** by `nv-generate-diff-infer` — they're hardcoded (`roi_size=[80, 80, 80]`, `overlap=0.4`, no TP split). If you hit OOM on the AE decode, your only knob is reducing `dim`. See the GPU-memory presets table in [`infer_mask-image-paired.md`](infer_mask-image-paired.md#2-autoencoder_sliding_window_infer_size-autoencoder_sliding_window_infer_overlap-autoencoder_tp_num_splits--from-gpu-memory--output_size) if you need those.
 
 ### 3. `dim` and `spacing` → from FOV
 
@@ -141,7 +141,7 @@ The relationship is **`FOV[i] = dim[i] × spacing[i]`**, i.e. **`spacing[i] = FO
 | Non-brain MRI (prostate, breast, abdomen) | `rflow-mr` | [Recommended FOV for MR `rflow-mr`](../docs/inference.md#recommended-fov-for-mr-rflow-mr-model) |
 | Brain MRI (T1/T2/FLAIR/SWI × axial/sagittal/coronal × whole-brain or skull-stripped) | `rflow-mr-brain` | [Recommended FOV for MR `rflow-mr-brain`](../docs/inference.md#recommended-fov-for-mr-rflow-mr-brain-model) |
 
-**Hard constraints** (validated by `check_input_ct` / `check_input_mr`):
+**Hard constraints** (validated by `CtMaskInputValidator` / `MrMaskInputValidator` in `nvgenerate.mask.validation`):
 
 For CT (`rflow-ct`, `ddpm-ct`):
 
@@ -176,7 +176,7 @@ Recommended values per variant (these are the shipped defaults — keep them):
 | `rflow-mr-brain` | **10** |
 | `rflow-mr` | **10** |
 
-Note: the same key name `cfg_guidance_scale` also appears in `config_infer.json` (consumed by `scripts.inference` / `scripts.infer_image_from_mask`), where it gates the **tumor** branch instead — see [`infer_mask-image-paired`](infer_mask-image-paired.md). The semantics depend on which script reads the config, not on the key name.
+Note: the same key name `cfg_guidance_scale` also appears in `config_infer.json` (consumed by `nv-generate-infer` / `nv-generate-image-infer`), where it gates the **tumor** branch instead — see [`infer_mask-image-paired`](infer_mask-image-paired.md). The semantics depend on which command reads the config, not on the key name.
 
 ### 5. Tumor-CFG → N/A in this path
 
@@ -196,13 +196,14 @@ One file per sample is saved into `output_dir` (set in the environment config), 
 | CT (modality `1..7`) | int16 NIfTI | HU, clipped to `[-1000, 1000]` |
 | MR (codes `8..32`) | int16 NIfTI | `[0, +∞)` |
 
-## Related scripts
+## Related code
 
-| Script | Role |
+| Module | Role |
 |---|---|
-| `scripts/diff_model_infer.py` | CLI for this skill. Runs the image DM in isolation (no mask, no ControlNet). |
-| `scripts/download_model_data.py` | Downloads image-DM + AE weights for the chosen variant. |
-| `scripts/diff_model_setting.py` | Helper: distributed-init / config-loading / logger setup. |
+| `src/nvgenerate/image/cli/diff_inference.py` (`nv-generate-diff-infer`) | CLI for this skill. Runs the image DM in isolation (no mask, no ControlNet). |
+| `src/nvgenerate/image/unconditional.py` (`UnconditionalImageDiffusionSampler`) | Unconditional image diffusion sampling loop. |
+| `src/nvgenerate/adapter/download.py` (`python -m nvgenerate.adapter.download`) | Downloads image-DM + AE weights for the chosen variant. |
+| `src/nvgenerate/adapter/runtime.py`, `src/nvgenerate/adapter/config.py` | Distributed init, config loading and logger setup. |
 
 ## Related skills
 

@@ -124,14 +124,16 @@ This repository provides **five model variants** for medical image generation: `
 ### 2.1 Installation
 
 ```bash
-pip install -e .
+make setup   # editable install of the nvgenerate package plus dev/notebook tools (pip install -e ".[dev]")
 ```
+
+`make setup` also installs the `nv-generate-*` console scripts used below; `make help` lists every task.
 
 ### 2.2 MR Brain Image Generation
 
 **Skill:** [`infer_image-only`](skills/infer_image-only.md) — feed this file to an AI coding agent to run the workflow below end-to-end.
 
-Please refer to [inference_diff_unet_tutorial.ipynb](inference_diff_unet_tutorial.ipynb) for the inference tutorial that generates CT or MR image without mask.
+Please refer to [notebooks/inference_diff_unet_tutorial.ipynb](notebooks/inference_diff_unet_tutorial.ipynb) for the inference tutorial that generates CT or MR image without mask.
 
 You can also run it in command line to generate MR image without mask. Please change "modality" in [configs/config_maisi_diff_model_rflow-mr-brain.json](configs/config_maisi_diff_model_rflow-mr-brain.json) according to [configs/modality_mapping.json](configs/modality_mapping.json) to control the output MR contrast. Currently we support both whole brain and skull-stripped brain generation for T1w, T2w, FLAIR, SWI images.
 
@@ -151,7 +153,7 @@ You can also run it in command line to generate MR image without mask. Please ch
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
 network="rflow"
 generate_version="rflow-mr-brain"
-python -m scripts.diff_model_infer \
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -166,10 +168,10 @@ python -m scripts.diff_model_infer \
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
 network="rflow"
 generate_version="rflow-ct" # can change to "ddpm-ct"
-python -m scripts.inference -t ./configs/config_network_${network}.json -i ./configs/config_infer.json -e ./configs/environment_${generate_version}.json --random-seed 0 --version ${generate_version}
+nv-generate-infer -t ./configs/config_network_${network}.json -i ./configs/config_infer.json -e ./configs/environment_${generate_version}.json --random-seed 0 --version ${generate_version}
 ```
 
-See also: [inference_tutorial.ipynb](inference_tutorial.ipynb)
+See also: [notebooks/inference_tutorial.ipynb](notebooks/inference_tutorial.ipynb)
 
 ### 2.4 Body Mask Generation
 
@@ -183,7 +185,7 @@ export MONAI_DATA_DIRECTORY="./temp_work_dir"
 
 # Edit config_infer.json: set controllable_anatomy_size / controllable_demographics for Path A,
 # or body_region / anatomy_list for Path B (leave controllable_* empty).
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_rflow.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_rflow-ct.json \
@@ -203,7 +205,7 @@ The paired image is also generated (mask stage + image stage cannot be separated
 }
 ```
 
-> ⚠️ `controllable_anatomy_size` accepts conditioning slot names (`"liver"`, `"spleen"`, `"lung"`, `"bone lesion"`, …) — **not** `anatomy_list` organ names. `"lung"` is a valid conditioning name (slot 7) but is **not** valid in `anatomy_list`. See `ANATOMY_SIZE_IDX` in `scripts/sample_mask.py` for all 14 valid names.
+> ⚠️ `controllable_anatomy_size` accepts conditioning slot names (`"liver"`, `"spleen"`, `"lung"`, `"bone lesion"`, …) — **not** `anatomy_list` organ names. `"lung"` is a valid conditioning name (slot 7) but is **not** valid in `anatomy_list`. See `ANATOMY_SIZE_IDX` in `src/nvgenerate/mask/conditioning.py` for all 14 valid names.
 
 ### 2.5 CT Image Generation
 
@@ -213,7 +215,7 @@ The paired image is also generated (mask stage + image stage cannot be separated
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
 network="rflow"
 generate_version="rflow-ct" # can change to "ddpm-ct"
-python -m scripts.diff_model_infer \
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -230,7 +232,7 @@ Change `"modality"` in [configs/config_maisi_diff_model_rflow-mr.json](configs/c
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
 network="rflow"
 generate_version="rflow-mr"
-python -m scripts.diff_model_infer \
+nv-generate-diff-infer \
     -t ./configs/config_network_${network}.json \
     -e ./configs/environment_maisi_diff_model_${generate_version}.json \
     -c ./configs/config_maisi_diff_model_${generate_version}.json \
@@ -246,8 +248,8 @@ If you already have a 3D label mask in the **MAISI 132-class vocabulary** with t
 ```bash
 network="rflow"
 generate_version="rflow-ct" # can change to "ddpm-ct"
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./"
-python -m scripts.infer_image_from_mask \
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./"
+nv-generate-image-infer \
   -t ./configs/config_network_${network}.json \
   -i ./configs/config_infer.json \
   -e ./configs/environment_${generate_version}.json \
@@ -256,12 +258,12 @@ python -m scripts.infer_image_from_mask \
 
 > ⚠️ **The mask must be in the MAISI 132-class label vocabulary AND include the body envelope (label 200).** In concrete terms, the MAISI 132-class vocabulary is the same as the `nv-segment-ct` output label definition **plus the body envelope (label 200)**. The authoritative reference is [`configs/label_dict.json`](configs/label_dict.json). Two practical ways to produce a valid mask:
 >
-> - **From `nv-segment-ct`** (recommended — already in MAISI vocabulary): run `nv-segment-ct` on the CT, then add the body envelope via `scripts.utils.add_body_envelope` (label 200 is never emitted by `nv-segment-ct`).
+> - **From `nv-segment-ct`** (recommended — already in MAISI vocabulary): run `nv-segment-ct` on the CT, then add the body envelope via `BodyEnvelopeBuilder().add_envelope(seg_mask, ct_image)` (`nvgenerate.mask.body_envelope`; label 200 is never emitted by `nv-segment-ct`).
 > - **From another segmenter**: remap the output labels to the MAISI 132-class IDs in `configs/label_dict.json`, then add the body envelope.
 >
 > See the [`infer_image-from-mask` skill](skills/infer_image-from-mask.md) for the full preprocessing chain and the complete spec of "valid mask format".
 
-For batch generation from many masks listed in a JSON, see [`scripts.infer_image_from_mask_batch`](scripts/infer_image_from_mask_batch.py).
+For batch generation from many masks listed in a JSON, use `nv-generate-image-infer-batch` (`python -m nvgenerate.image.cli.image_inference_batch`).
 
 ### 2.8 Example Applications (Community)
 
@@ -283,9 +285,9 @@ If you've adapted NV-Generate-CTMR for other imaging tasks or applications and w
 | [Evaluation](docs/evaluation.md) | FID evaluation tool and benchmark results |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues and solutions |
 | [Applications](docs/applications.md) | Community adaptations (MR-to-CT synthesis, radiotherapy educational toolkit) |
-| [Inference Tutorial](inference_tutorial.ipynb) | Quick start CT paired generation (notebook) |
-| [Diffusion Inference](inference_diff_unet_tutorial.ipynb) | CT/MR image-only generation (notebook) |
-| [Training Tutorials](train_vae_tutorial.ipynb) | VAE, diffusion, and ControlNet training |
+| [Inference Tutorial](notebooks/inference_tutorial.ipynb) | Quick start CT paired generation (notebook) |
+| [Diffusion Inference](notebooks/inference_diff_unet_tutorial.ipynb) | CT/MR image-only generation (notebook) |
+| [Training Tutorials](notebooks/train_vae_tutorial.ipynb) | VAE, diffusion, and ControlNet training |
 
 Training, inference, data preparation, and evaluation details are covered in the guides linked above.
 
