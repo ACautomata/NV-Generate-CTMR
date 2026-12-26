@@ -1,9 +1,68 @@
-# Minimal config for tooling (pre-commit, ruff). NV-Generate-CTMR has no installable package.
+# PEP 621 project and tooling configuration for NV-Generate-CTMR.
+# Dependencies live here (single source); dev-only tooling is in the `dev` extra.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nv-generate-ctmr"
+version = "0.1.0"
+description = "3D latent diffusion models for generating CT and MR images with segmentation masks."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.1.0",
+    "monai>=1.5.0",
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "scikit-image>=0.20.0",
+    "nibabel>=5.0.0",
+    "matplotlib>=3.7.0",
+    "einops>=0.7.0",
+    "huggingface-hub>=0.20.0",
+    "tqdm>=4.65.0",
+    "fire>=0.5.0",
+    "tensorboard>=2.14.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.4",
+    "nbclient>=0.10.0",
+    "nbformat>=5.10.0",
+]
+
+[project.scripts]
+# Console entry points are added as workflows move out of scripts/ into src/nvgenerate/.
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nvgenerate", "notebooks"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 150
-exclude = [".git", "__pycache__", "data", "figures", "assets", "*.ipynb"]
+# Ordo template automation (`.github/`, `.githooks/`) and its tests are kept verbatim:
+# they follow Ordo's own style and lint_python rules rather than this ruff configuration.
+# Markdown is excluded because ruff format also rewrites Python code blocks in docs and skills.
+exclude = [
+    ".git",
+    "__pycache__",
+    "data",
+    "figures",
+    "assets",
+    "*.ipynb",
+    "*.md",
+    ".github",
+    ".githooks",
+    "tests/test_ai_review.py",
+    "tests/test_branch_lifecycle.py",
+    "tests/test_lint_python.py",
+    "tests/test_repo_layout.py",
+    "tests/test_review_autofix.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP"]

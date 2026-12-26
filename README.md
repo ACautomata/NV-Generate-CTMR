@@ -124,7 +124,7 @@ This repository provides **five model variants** for medical image generation: `
 ### 2.1 Installation
 
 ```bash
-pip install -r requirements.txt
+pip install -e .
 ```
 
 ### 2.2 MR Brain Image Generation

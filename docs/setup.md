@@ -13,7 +13,7 @@
 ```bash
 git clone https://github.com/nvidia-medtech/NV-Generate-CTMR.git
 cd NV-Generate-CTMR
-pip install -r requirements.txt
+pip install -e .
 ```
 
 ### Key Dependencies
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 - **For CT generation only (`ddpm-ct`, `rflow-ct`)**: `monai>=1.3.2`
 - **For MR generation (`rflow-mr`)**: `monai>=1.5.0`
 
-The `requirements.txt` specifies `monai>=1.5.0` to cover both CT and MR use cases.
+`pyproject.toml` specifies `monai>=1.5.0` to cover both CT and MR use cases.
 
 ## GPU Requirements
 
@@ -69,15 +69,14 @@ Model weights are hosted on HuggingFace:
 - [nvidia/NV-Generate-CT](https://huggingface.co/nvidia/NV-Generate-CT) -- CT image generation (ddpm-ct, rflow-ct)
 - [nvidia/NV-Generate-MR](https://huggingface.co/nvidia/NV-Generate-MR) -- MR image generation (rflow-mr)
 
-## Pre-commit Hooks
+## Development Hooks
 
-For development, install both the project's checks and the Git Flow hooks:
+Enable the Git Flow and Python-rule hooks for this clone:
 
 ```bash
-pip install pre-commit
-python3 scripts/setup_repo.py --no-labels --no-rulesets
+make hooks
 ```
 
-This enables `.githooks/` for this clone. The hooks run Git Flow validation and the existing pre-commit checks (Ruff, Markdown, and general file checks). GitHub labels and rulesets are managed by repository administrators with `python3 scripts/setup_repo.py --no-hooks`.
+Run the same checks locally with `make lint` (Git Flow, Python rules, Ruff and Markdown) and `make check` (lint + tests); format Python with `make format`. GitHub labels, rulesets and secrets are managed by `make bootstrap` (see `docs/agents/git-flow.md`).
 
-For GitHub AI review, configure the repository Actions secret `ANTHROPIC_API_KEY` with the API key used by `.github/workflows/ai-review.yml`; do not commit the key to the repository.
+For GitHub AI review, copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`; `make bootstrap` uploads it to the repository Actions secret. Do not commit the key.

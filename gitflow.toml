@@ -1,5 +1,5 @@
 # Git Flow + Conventional Commits rule set for this repository.
-# Read by scripts/lint_git.py; documented in docs/agents/git-flow.md.
+# Read by .githooks/lib/lint_git.py; documented in docs/agents/git-flow.md.
 # Change rules here first — the linter, hooks and CI all read this file.
 
 [branches]
@@ -13,6 +13,7 @@ name = "feature"
 pattern = '^feature/[a-z0-9]+(?:-[a-z0-9]+)*$'
 from = "develop"
 target = "develop"
+short_lived = true
 hint = "feature/<kebab-case-name> (e.g. feature/add-result-cache)"
 
 [[branches.types]]
@@ -20,6 +21,7 @@ name = "release"
 pattern = '^release/\d+\.\d+\.\d+$'
 from = "develop"
 target = "main"
+short_lived = true
 hint = "release/<major>.<minor>.<patch> (e.g. release/0.2.0)"
 
 [[branches.types]]
@@ -27,6 +29,7 @@ name = "hotfix"
 pattern = '^hotfix/\d+\.\d+\.\d+$'
 from = "main"
 target = "main"
+short_lived = true
 hint = "hotfix/<major>.<minor>.<patch> (e.g. hotfix/0.2.1)"
 
 [[branches.types]]
@@ -54,10 +57,38 @@ issue_link_patterns = [
   '(?i)(?<![A-Za-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+|https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/\d+)(?!\w)',
   'https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/\d+\b',
 ]
-# Closing keywords used by scripts/close_linked_issues.py to close issues when
+# Closing keywords used by .github/branch_lifecycle.py to close issues when
 # a PR is merged into a non-default branch (GitHub itself only honors closing
 # keywords when the merge target is the repository's default branch).
 # Each pattern must contain a named group `ref` matching the issue reference.
 closing_patterns = [
   '(?i)(?<![A-Za-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?P<ref>(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+|https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/\d+)(?!\w)',
+]
+# Protected-branch back-merge PRs (e.g. main -> develop after a squash-merged release
+# or hotfix) skip branch/base/commit-range checks. Merge them with a merge commit so
+# main stays an ancestor of develop.
+sync_prs = [
+  { head = "main", base = "develop" },
+]
+
+[lifecycle]
+# Short-lived branches (short_lived = true in branches.types) follow issues:
+# - Manual `git push --delete` is rejected by the local pre-push hook.
+# - delete_branch_on_merge is kept false by bootstrap so merging a PR never
+#   auto-deletes its head branch.
+# - Closing an issue (or merging a PR with closing keywords, which closes its
+#   issues) deletes the short-lived branches bound to closed issues via `issue-<number>`
+#   in the branch name, open PRs, or closed PRs whose headRefOid matches the current
+#   branch tip (same-repository PRs only). A branch is kept while any linked issue
+#   is open, while its issue state is unknown, while it has an open PR, or if no
+#   issue is linked.
+# - A `delete` event watchdog restores a short-lived branch on GitHub if it was
+#   deleted manually while any linked issue is confirmed OPEN, using an open PR's
+#   headRefOid or falling back to the newest same-repository PR's headRefOid.
+#   Unknown issue states skip restoration. Sweeps also close leftover open issues
+#   of PRs merged in the last 24 hours whose head branch still exists at the merged
+#   headRefOid, then clean up branches.
+# Issues themselves are closed, never hard-deleted.
+branch_issue_patterns = [
+  '(?:^|[-/])issue-(?P<ref>\d+)(?:$|[-/])',
 ]

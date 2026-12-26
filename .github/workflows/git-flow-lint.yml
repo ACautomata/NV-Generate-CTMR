@@ -25,4 +25,14 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           git fetch origin "$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
-          python3 scripts/lint_git.py pull-request "$HEAD_BRANCH" "$BASE_BRANCH" --body "$PR_BODY"
+          make lint-pull-request
+      - name: Lint Python OOP rules
+        run: make lint-python
+      - name: Install ruff
+        run: python -m pip install ruff
+      - name: Lint and check formatting with ruff
+        run: make lint-ruff lint-format-check
+      - name: Lint Markdown
+        run: make markdownlint
+      - name: Run unit tests
+        run: make test
