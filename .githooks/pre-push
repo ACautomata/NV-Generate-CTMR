@@ -1,8 +1,6 @@
 #!/bin/sh
-# Run Git Flow validation, then the project's pre-push hooks.
+# Check pushed branch names, reject manual deletion of protected/short-lived branches,
+# and check commits/base for the current topic branch. Protected branches are enforced by GitHub rulesets.
 set -eu
 repo_root=$(git rev-parse --show-toplevel)
-python3 "$repo_root/scripts/lint_git.py" check
-if [ -f "$repo_root/.pre-commit-config.yaml" ]; then
-    python3 -m pre_commit run --hook-stage pre-push
-fi
+make -s --no-print-directory -C "$repo_root" hook-pre-push || exit 1

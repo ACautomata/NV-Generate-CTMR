@@ -22,7 +22,7 @@ Disclaimer: We do not host these datasets. Please read each dataset's requiremen
 
 ## 1 Model versions and checkpoints
 
-The table below shows which checkpoints are downloaded for each model version (via `scripts/download_model_data.py`).
+The table below shows which checkpoints are downloaded for each model version (via `python -m nvgenerate.adapter.download`).
 
 | Version | Checkpoints |
 |---------|-------------|
@@ -249,14 +249,15 @@ An example combined mask of original and pseudo labels is shown below:
 
 Starting from an `original image` and an `original mask`, the three derived files are produced as follows:
 
-1. **Image embedding (`*_emb.nii.gz`).** VAE-encode the original image with `scripts/diff_model_create_training_data.py`. For each image it resamples to the nearest multiple of 128 per axis, runs the autoencoder encoder (`encode(x)[0]` — the posterior mean `z_mu`, sliding-window, under AMP), and saves the latent as `<image>_emb.nii.gz`.
-   > ⚠️ If your embeddings were generated before this fix (using `encode_stage_2_inputs`), delete them and re-run the script to regenerate.
+1. **Image embedding (`*_emb.nii.gz`).** VAE-encode the original image with `nv-generate-create-training-data` (`nvgenerate.training.cli.training_data`). For each image it resamples to the nearest multiple of 128 per axis, runs the autoencoder encoder (`encode(x)[0]` — the posterior mean `z_mu`, sliding-window, under AMP), and saves the latent as `<image>_emb.nii.gz`.
+   > ⚠️ If your embeddings were generated before this fix (using `encode_stage_2_inputs`), delete them and re-run the command to regenerate.
 
-   Set `trained_autoencoder_path` to `./models/autoencoder_v1.pt` and point `data_base_dir` / `json_data_list` / `embedding_base_dir` at your data via an `environment_*` config. Encoding once up front (instead of inside the training loop) is what keeps GPU memory low during ControlNet training. *Note: this script reads a `modality` field per JSON entry (e.g. `"ct"`).*
+   Set `trained_autoencoder_path` to `./models/autoencoder_v1.pt` and point `data_base_dir` / `json_data_list` / `embedding_base_dir` at your data via an `environment_*` config. Encoding once up front (instead of inside the training loop) is what keeps GPU memory low during ControlNet training. *Note: this command reads a `modality` field per JSON entry (e.g. `"ct"`).*
 
-2. **Pseudo labels (`mask_pseudo_label*.nii.gz`).** Produce a MAISI-vocabulary whole-body segmentation **with the body envelope (`200`) added** by following Option A in the [image-from-mask skill](../skills/infer_image-from-mask.md#producing-a-valid-mask-from-a-ct-image): run [NV-Segment](https://github.com/NVIDIA-Medtech/NV-Segment-CTMR) (a **separate tool**, not part of this repo) on the original image, then `scripts.utils.add_body_envelope(seg, ct_image)`. NV-Segment emits organ labels only and **never** label `200`, so the `add_body_envelope` step is required — it fills every non-organ body voxel with `200` from the CT HU values. This adds the anatomical context the ROI-only mask lacks.
+2. **Pseudo labels (`mask_pseudo_label*.nii.gz`).** Produce a MAISI-vocabulary whole-body segmentation **with the body envelope (`200`) added** by following Option A in the [image-from-mask skill](../skills/infer_image-from-mask.md#producing-a-valid-mask-from-a-ct-image): run [NV-Segment](https://github.com/NVIDIA-Medtech/NV-Segment-CTMR) (a **separate tool**, not part of this repo) on the original image, then `BodyEnvelopeBuilder().add_envelope(seg, ct_image)` (`nvgenerate.mask.body_envelope`).
+   NV-Segment emits organ labels only and **never** label `200`, so the `add_envelope` step is required — it fills every non-organ body voxel with `200` from the CT HU values. This adds the anatomical context the ROI-only mask lacks.
 
-3. **Combined labels (`mask_combined_label*.nii.gz`).** Overlay your original mask onto the Step-2 pseudo label: remap your ROI to its target index (Kidney Tumor → `129` in this example) and write it on top. This combined mask is what the ControlNet is conditioned on. The repo provides the `remap_labels` helper (`scripts/utils.py`); the merge itself is a small label-overlay step you assemble for your data.
+3. **Combined labels (`mask_combined_label*.nii.gz`).** Overlay your original mask onto the Step-2 pseudo label: remap your ROI to its target index (Kidney Tumor → `129` in this example) and write it on top. This combined mask is what the ControlNet is conditioned on. The repo provides the JSON-pair remapper `LabelMappingFile(path).build_remapper().remap(mask)` (`nvgenerate.mask.labels`); the merge itself is a small label-overlay step you assemble for your data.
 
 When teaching a class other than Kidney Tumor, remap it to **any unclaimed integer in `0–255`** — anything not already used by a MAISI class and not `0`/`200`; the free ranges `133–199` and `201–255` collide with nothing, and the eight `dummy` slots in [`label_dict.json`](../configs/label_dict.json) (e.g. `129`) are pre-named for convenience. Add a named entry for the index to `label_dict.json`. Separately, `weighted_loss_label` is an **optional** knob to up-weight the loss on any region of interest (e.g. a tumor) — new or existing class — not a requirement for adding a class. See [docs/training.md](../docs/training.md#3d-controlnet-training) for the full guidance and launch commands.
 

@@ -24,19 +24,19 @@ Path A (diffusion) runs when **either** `controllable_anatomy_size` or `controll
 ```text
 body_region + anatomy_list + spacing + output_size
         │
-        ▼ find_masks() — exact match
+        ▼ MaskDatabaseFinder.find() — exact match
   candidate_mask_files
         │ (fewer than num_img candidates?)
-        ├─ No  → select_mask() → shuffle + always if_aug=True
-        └─ Yes → find_closest_masks() → resample to output_size/spacing
+        ├─ No  → MaskCandidateSelector.select() → shuffle + always if_aug=True
+        └─ Yes → ClosestMaskResolver.find() → resample to output_size/spacing
                   (anatomy/region filter ignored in fallback — mask may not contain requested organs)
                         │
                         ▼
-              read_mask_information(mask_file)
+              MaskFileReader.read(mask_file)
                         │
                         ▼ if_aug=True
-                 augmentation(mask, output_size)
-                   ├─ augmentation_body()   → RandZoom(0.99–1.01)
+                 MaskAugmentor.augment(mask, output_size)
+                   ├─ _augment_body()   → RandZoom(0.99–1.01)
                    └─ per-tumor elastic     → Rand3DElastic / RandAffine
                         │ retry up to 1000× until all requested organs present
                         ▼
@@ -48,7 +48,7 @@ body_region + anatomy_list + spacing + output_size
 
 ## Filtering: `body_region` and `anatomy_list`
 
-`find_masks()` returns candidate masks that satisfy **all** of:
+`MaskDatabaseFinder.find()` returns candidate masks that satisfy **all** of:
 
 - Contain every body region listed in `body_region` (e.g. `"chest"`, `"abdomen"`, `"pelvis"`).
 - Contain every anatomy label in `anatomy_list` (organ names from `label_dict.json`, e.g. `"spleen"`, `"right kidney"`).
@@ -61,14 +61,14 @@ body_region + anatomy_list + spacing + output_size
 
 When exact match finds fewer candidates than `num_img`:
 
-1. `find_closest_masks()` searches the DB for the mask whose spacing and output size are nearest to the requested values (ignoring the exact anatomy/region filter).
-2. The selected mask is resampled to the target `output_size` and `spacing` via `ensure_output_size_and_spacing()`.
+1. `ClosestMaskResolver.find()` searches the DB for the mask whose spacing and output size are nearest to the requested values (ignoring the exact anatomy/region filter).
+2. The selected mask is resampled to the target `output_size` and `spacing` via `MaskResampler(...).ensure(...)`.
 
 A log line `"Resample mask file to get desired output size and spacing"` confirms this path was taken.
 
 ## Augmentation pipeline
 
-Augmentation is **always applied** (`if_aug=True` for every selected mask). It calls `augmentation(mask, output_size)` in `scripts/augmentation.py`:
+Augmentation is **always applied** (`if_aug=True` for every selected mask). It calls `MaskAugmentor().augment(mask, output_size)` in `nvgenerate.mask.augmentation`:
 
 | Sub-step | Transform | Parameters |
 |----------|-----------|-----------|
@@ -90,15 +90,16 @@ After each augmentation attempt the pipeline verifies all requested organs are s
 | `anatomy_list` | `["spleen", "right kidney", "left kidney"]` | Organ names (from `label_dict.json`) that must be present in the candidate. **Path B only** — not used when Path A runs. Note: `"lung"` is a valid `controllable_anatomy_size` conditioning name but is **not** a valid `anatomy_list` entry (use the individual lobe names, e.g. `"left lung lower lobe"`). |
 | `output_size` | `[512, 512, 512]` | Exact match filter; mismatches trigger closest-match + resample. |
 | `spacing` | `[1.0, 1.0, 1.0]` | Exact match filter; mismatches trigger closest-match + resample. |
-| `all_mask_files_json` | set in env config | Path to the mask DB index, e.g. `datasets/candidate_masks_flexible_size_and_spacing_4000.json`. Set in `environment_rflow-ct.json`; downloaded automatically when `--model_only` is not passed to `download_model_data`. |
+| `all_mask_files_json` | set in env config | Path to the mask DB index, e.g. `datasets/candidate_masks_flexible_size_and_spacing_4000.json`. Set in `environment_rflow-ct.json`; downloaded automatically when `--model_only` is not passed to `python -m nvgenerate.adapter.download`. |
 
-## Relevant scripts
+## Relevant code
 
-| Script | Role |
+| Module | Role |
 |--------|------|
-| `scripts/find_masks.py` | `find_masks()` — exact-match DB query by body_region, anatomy_list, spacing, output_size. |
-| `scripts/sample.py` (`LDMSampler`) | `select_mask()` — shuffles candidates and sets `if_aug=True`; `find_closest_masks()` — fallback nearest-neighbor search; `read_mask_information()` — loads the selected mask. |
-| `scripts/augmentation.py` | `augmentation()` — body zoom + per-tumor elastic; sub-functions per tumor type. |
+| `src/nvgenerate/mask/retrieval.py` (`MaskDatabaseFinder`, `MaskCandidateSelector`) | `find()` — exact-match DB query by body_region, anatomy_list, spacing, output_size; `select()` — shuffles candidates. |
+| `src/nvgenerate/mask/preparation.py` (`RealMaskProvider`, `ClosestMaskResolver`, `MaskFileReader`) | Selects candidates and runs the fallback nearest-neighbor search; `read()` loads the selected mask. |
+| `src/nvgenerate/mask/resampling.py` (`MaskResampler`) | `ensure(...)` resamples to the requested output size and spacing. |
+| `src/nvgenerate/mask/augmentation.py` (`MaskAugmentor`) | `augment(...)` — body zoom + per-tumor elastic; per-tumor methods. |
 | `configs/all_mask_files_*.json` | The mask DB index files listing all training masks with their metadata. |
 
 ## Related skills

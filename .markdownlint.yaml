@@ -5,3 +5,7 @@
 # Line length: allow long lines common in docs (tables, code, links)
 MD013:
   line_length: 700
+
+
+# Ordo template docs use bare fenced code blocks (no language) in examples
+MD040: false

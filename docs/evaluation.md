@@ -2,7 +2,7 @@
 
 ## Overview
 
-We provide the `compute_fid_2-5d_ct.py` script that calculates the Frechet Inception Distance (FID) between two 3D medical datasets (e.g., **real** vs. **synthetic** images). It uses a **2.5D** feature-extraction approach across three orthogonal planes (XY, YZ, ZX) and leverages **distributed GPU processing** (via PyTorch's `torch.distributed` and NCCL) for efficient, large-scale computations.
+We provide the `nv-generate-fid` command (`nvgenerate.evaluation.cli.fid_evaluation`) that calculates the Frechet Inception Distance (FID) between two 3D medical datasets (e.g., **real** vs. **synthetic** images). It uses a **2.5D** feature-extraction approach across three orthogonal planes (XY, YZ, ZX) and leverages **distributed GPU processing** (via PyTorch's `torch.distributed` and NCCL) for efficient, large-scale computations.
 
 ## Key Features
 
@@ -25,10 +25,10 @@ case002.nii.gz
 case003.nii.gz
 ```
 
-You also have a **synthetic** dataset in `path/to/synth_images` with a corresponding `synth_filelist.txt`. You can run the script as follows:
+You also have a **synthetic** dataset in `path/to/synth_images` with a corresponding `synth_filelist.txt`. You can run the command as follows:
 
 ```bash
-torchrun --nproc_per_node=2 compute_fid_2-5d_ct.py \
+torchrun --nproc_per_node=2 -m nvgenerate.evaluation.cli.fid_evaluation \
   --model_name "radimagenet_resnet50" \
   --real_dataset_root "path/to/real_images" \
   --real_filelist "path/to/real_filelist.txt" \
@@ -53,7 +53,7 @@ This command will:
 3. Apply 2.5D feature extraction across the XY, YZ, and ZX planes.
 4. Compute FID to compare **real** vs. **synthetic** feature distributions.
 
-For more details, see the in-code docstring in [`../scripts/compute_fid_2-5d_ct.py`](../scripts/compute_fid_2-5d_ct.py) or consult our documentation for a deeper dive into function arguments and the underlying implementation.
+For more details, see the in-code docstring in [`../src/nvgenerate/evaluation/cli/fid_evaluation.py`](../src/nvgenerate/evaluation/cli/fid_evaluation.py) or consult our documentation for a deeper dive into function arguments and the underlying implementation.
 
 ## Results and Evaluation
 

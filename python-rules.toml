@@ -1,0 +1,53 @@
+# Deterministic checks for python.md rules, enforced by .githooks/lib/lint_python.py
+# in the git pre-commit hook and in CI.
+#
+# Deterministic AST coverage:
+#   PY101 Rule 1: module-level `def` other than `main`, or module-level `lambda` assignment.
+#   PY201 Rule 2: bases must be typing.Protocol/abc.ABC (or classes inheriting only those),
+#         builtin/user-defined Exception, NamedTuple/TypedDict/Enum, or `allowed_bases` below.
+#   PY301 Rule 3: > max_instance_attributes `self.<attr>` (or __slots__) on non-data classes
+#         (@dataclass, NamedTuple, TypedDict, Enum, exempt_attribute_bases are exempt).
+#   PY302 Rule 3: untyped `dict` assigned to self.context / self.state / self.data / self.options.
+#   PY401 Rule 4: class names starting with `_` or matching generic helper/utility names.
+#   PY402 Rule 4: nested classes (except direct Config/Meta) or classes inside functions.
+#   PY403 Rule 4: classes with only @staticmethod/@classmethod methods and no base class.
+#   PY501 Rule 5: package/directory path components containing `_`.
+#   PY601 Rule 6: relative imports (`from . import x`).
+#   PY602 Rule 6: imports inside `try` / `except` blocks.
+#   PY603 Rule 6: imports inside functions, methods, lambdas or class bodies.
+#
+# Judgment-only (not deterministically decidable from AST, left to code review):
+#   - Rule 2 "callers depend on interfaces rather than concrete implementations" (parameter types).
+#   - Rule 3 "attributes/methods belong to multiple independent responsibilities" and
+#     "wrapper classes hiding excessive state without moving behavior".
+
+[checks]
+# Rule 3: maximum number of distinct self.<attr> instance attributes on a non-exempt class.
+max_instance_attributes = 10
+
+# Rule 2: framework / schema base classes allowed for inheritance (glob patterns on
+# dotted names, e.g. "torch.nn.*"). typing.Protocol, abc.ABC, builtin Exception
+# subclasses, and local Protocol/ABC interface classes are always allowed.
+allowed_bases = [
+  "torch.nn.Module",
+  "monai.transforms.Transform",
+  "diffusers.ModelMixin",
+  "unittest.TestCase",
+  "pydantic.BaseModel",
+  "monai.apps.generation.maisi.networks.diffusion_model_unet_maisi.DiffusionModelUNetMaisi",
+]
+
+# Rule 3: extra pure-data / schema / ORM base classes exempt from the instance-attribute limit.
+exempt_attribute_bases = [
+  "pydantic.BaseModel",
+  "monai.apps.generation.maisi.networks.diffusion_model_unet_maisi.DiffusionModelUNetMaisi",
+]
+
+# Rule 5: directories that are never treated as Python packages during package-name checks.
+excluded_dirs = [
+  ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
+  "build", "dist", ".tox", ".nox", ".mypy_cache", ".pytest_cache",
+]
+
+# Repo-relative glob patterns excluded from all Python rule checks (default: none).
+exclude = []

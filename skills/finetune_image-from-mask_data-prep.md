@@ -32,7 +32,7 @@ The training loop reads only `*_emb.nii.gz` (as `image`) and `*_combined_label.n
 
 ## Step 1 — Image embedding (`*_emb.nii.gz`)
 
-VAE-encode each original image with `scripts/diff_model_create_training_data.py`. It resamples every image to the nearest multiple of 128 per axis, runs the autoencoder encoder (sliding-window, AMP), and writes `<image>_emb.nii.gz`.
+VAE-encode each original image with `nv-generate-create-training-data` (`nvgenerate.training.cli.training_data`). It resamples every image to the nearest multiple of 128 per axis, runs the autoencoder encoder (sliding-window, AMP), and writes `<image>_emb.nii.gz`.
 
 Point an `environment_*` config at your data and use **`autoencoder_v1.pt`** (the CT ControlNet's autoencoder):
 
@@ -46,7 +46,7 @@ Point an `environment_*` config at your data and use **`autoencoder_v1.pt`** (th
 ```
 
 ```bash
-python -m scripts.diff_model_create_training_data \
+nv-generate-create-training-data \
     -t ./configs/config_network_rflow.json \
     -c ./configs/config_maisi_diff_model_rflow-ct.json \
     -e ./configs/<your_env>.json -g 1
@@ -56,9 +56,9 @@ python -m scripts.diff_model_create_training_data \
 
 ## Step 2 — Whole-body labels + body envelope (`mask_pseudo_label*.nii.gz`)
 
-Produce a MAISI-vocabulary whole-body segmentation **with the body envelope (`200`) already added** by following **Option A** of [`infer_image-from-mask.md` → "Producing a valid mask from a CT image"](infer_image-from-mask.md#producing-a-valid-mask-from-a-ct-image): run NV-Segment (`CT_BODY`) on the original image, then `scripts.utils.add_body_envelope(seg, ct_image)`. Save the result next to each case as `mask_pseudo_label*.nii.gz`.
+Produce a MAISI-vocabulary whole-body segmentation **with the body envelope (`200`) already added** by following **Option A** of [`infer_image-from-mask.md` → "Producing a valid mask from a CT image"](infer_image-from-mask.md#producing-a-valid-mask-from-a-ct-image): run NV-Segment (`CT_BODY`) on the original image, then `BodyEnvelopeBuilder().add_envelope(seg, ct_image)` (`nvgenerate.mask.body_envelope`). Save the result next to each case as `mask_pseudo_label*.nii.gz`.
 
-NV-Segment is a separate tool (not part of this repo) and emits **organ labels only** — Option A's `add_body_envelope` step is what supplies the `200` envelope the CT ControlNet requires. Don't skip it.
+NV-Segment is a separate tool (not part of this repo) and emits **organ labels only** — Option A's `add_envelope` step is what supplies the `200` envelope the CT ControlNet requires. Don't skip it.
 
 ## Step 3 — Remap your mask, then combine (`mask_combined_label*.nii.gz`)
 
@@ -92,13 +92,13 @@ Overlay your remapped mask onto the Step-2 pseudo label (organs + body envelope 
 
 ```python
 import torch
-from scripts.augmentation import remap_labels   # remap_labels(tensor, {old_value: new_index})
+from nvgenerate.mask.augmentation import TensorLabelRemapper
 
 # your_mask:  integer label tensor from mask.nii.gz
 # pseudo:     Step-2 pseudo label — MAISI organ labels + body envelope (200)
 
 # 3a: liver(1) and right-kidney(2) exist in MAISI; my new lesion(3) is unseen -> dummy6 (129)
-remapped = remap_labels(your_mask, {1: 1, 2: 5, 3: 129})
+remapped = TensorLabelRemapper().remap(your_mask, {1: 1, 2: 5, 3: 129})
 
 # 3b: write your foreground classes on top, leave the organ/body context intact
 combined = pseudo.clone()
@@ -106,7 +106,7 @@ combined[remapped > 0] = remapped[remapped > 0]
 # save `combined` as mask_combined_label*.nii.gz
 ```
 
-(`scripts/utils.py::remap_labels` does the same thing but reads a JSON of `[orig, target]` pairs — handy if you prefer a config file. Use whichever fits your pipeline.)
+(`nvgenerate.mask.labels.LabelMappingFile(path).build_remapper().remap(mask)` does the same thing but reads a JSON of `[orig, target]` pairs — handy if you prefer a config file. Use whichever fits your pipeline.)
 
 ---
 
@@ -136,7 +136,7 @@ One JSON pairs each embedding with its combined label. Paths are **relative to `
             "spacing": [1.0, 1.0, 1.0],                    # voxel spacing
             "top_region_index": [0, 1, 0, 0],              # ddpm-ct ONLY (omit for rflow-ct)
             "bottom_region_index": [0, 0, 0, 1],           # ddpm-ct ONLY (omit for rflow-ct)
-            "modality": "ct",                              # required by Step 1's embedding script
+            "modality": "ct",                              # required by Step 1's embedding command
             "fold": 0
         }
         // ...
@@ -172,7 +172,7 @@ Once the files and JSON exist and the configs point at them, continue with the [
 
 ```bash
 network="rflow"; generate_version="rflow-ct"
-python -m scripts.train_controlnet \
+nv-generate-train-controlnet \
     -t ./configs/config_network_${network}.json \
     -c ./configs/config_maisi_controlnet_train_${generate_version}.json \
     -e ./configs/environment_maisi_controlnet_train_${generate_version}.json -g 1
@@ -181,9 +181,9 @@ python -m scripts.train_controlnet \
 ## Gotchas checklist
 
 - [ ] Embeddings made with **`autoencoder_v1.pt`** (not v2) for the CT ControlNet.
-- [ ] **Body envelope (`200`) added** via `scripts.utils.add_body_envelope(seg, ct)` — NV-Segment never produces it, and the ControlNet needs it on every non-organ body voxel.
+- [ ] **Body envelope (`200`) added** via `BodyEnvelopeBuilder().add_envelope(seg, ct)` (`nvgenerate.mask.body_envelope`) — NV-Segment never produces it, and the ControlNet needs it on every non-organ body voxel.
 - [ ] **Combined label on the encoded-image grid** — resampled (nearest-neighbor) to the Step-1 resampled size = 4× the latent per axis, or training errors out on a shape mismatch.
 - [ ] New classes remapped to **any unclaimed integer in `0–255`** (free ranges `133–199` / `201–255`, or a `dummy` slot like `129`); existing organs remapped to their real MAISI indices. Never reuse a claimed index, `0`, or `200`.
 - [ ] `label_dict.json` has a named entry for any new index. (Optional: `weighted_loss_label` set if you want to emphasize an ROI such as a tumor.)
 - [ ] Items spread across **multiple folds** so the held-out (validation) fold isn't the whole dataset.
-- [ ] `modality` field present (needed by the Step-1 embedding script).
+- [ ] `modality` field present (needed by the Step-1 embedding command).

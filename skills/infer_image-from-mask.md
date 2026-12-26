@@ -1,6 +1,6 @@
 ---
 name: infer_image-from-mask
-description: How to synthesize a paired CT image from an existing 3D label mask using NV-Generate-CTMR's ControlNet pipeline. Trigger when the user asks "how do I generate a CT from my mask", "what command runs image-from-mask inference", "what mask format does NV-Generate-CTMR expect", "how do I add the body envelope", or wants help running the README §2.6 command. CT-only (no MR ControlNet exists in this repo).
+description: How to synthesize a paired CT image from an existing 3D label mask using NV-Generate-CTMR's ControlNet pipeline. Trigger when the user asks "how do I generate a CT from my mask", "what command runs image-from-mask inference", "what mask format does NV-Generate-CTMR expect", "how do I add the body envelope", or wants help running the README §2.7 command. CT-only (no MR ControlNet exists in this repo).
 ---
 
 # Image-from-mask inference (NV-Generate-CTMR)
@@ -15,9 +15,9 @@ If you want the model to *also* generate the mask, use the [`infer_mask-image-pa
 network="rflow"                       # or "ddpm"
 generate_version="rflow-ct"           # or "ddpm-ct"
 
-python -m scripts.download_model_data --version ${generate_version} --root_dir "./"
+python -m nvgenerate.adapter.download --version ${generate_version} --root_dir "./"
 
-python -m scripts.infer_image_from_mask \
+nv-generate-image-infer \
     -t ./configs/config_network_${network}.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_${generate_version}.json \
@@ -39,7 +39,7 @@ Concrete worked example, assuming `~/your_mask.nii.gz` already contains MAISI 13
 
 ```bash
 # 1. Download weights (one-time, ~5 GB).
-python -m scripts.download_model_data --version rflow-ct --root_dir "./"
+python -m nvgenerate.adapter.download --version rflow-ct --root_dir "./"
 
 # 2. Pick a config_infer preset matching your GPU memory + target output_size.
 #    Example for a 24 GB GPU targeting 512×512×128 output:
@@ -55,7 +55,7 @@ python -m scripts.download_model_data --version rflow-ct --root_dir "./"
 #      "autoencoder_tp_num_splits":                2
 
 # 3. Run inference.
-python -m scripts.infer_image_from_mask \
+nv-generate-image-infer \
     -t ./configs/config_network_rflow.json \
     -i ./configs/config_infer_24g_512x512x128.json \
     -e ./configs/environment_rflow-ct.json \
@@ -84,7 +84,7 @@ A **1-channel integer NIfTI** (`.nii` or `.nii.gz`) whose voxel values are drawn
 #### Option A (recommended): `nv-segment-ct` + add body envelope
 
 1. Run [`nv-segment`](https://github.com/NVIDIA-Medtech/NV-Segment-CTMR) (the NV-Segment-CTMR bundle, modality `CT_BODY`) on your CT image. It outputs a 1-channel NIfTI **already in the MAISI vocabulary** — no label remapping needed.
-2. Add the body envelope (label `200`) via [`scripts.utils.add_body_envelope(seg_mask, ct_image)`](../scripts/utils.py).
+2. Add the body envelope (label `200`) via [`BodyEnvelopeBuilder().add_envelope(seg_mask, ct_image)`](../src/nvgenerate/mask/body_envelope.py) (`nvgenerate.mask.body_envelope`).
 3. Save as a 1-channel integer NIfTI.
 
 #### Option B: another segmenter + remap + add body envelope
@@ -101,11 +101,11 @@ The mask AE inside this repo internally produces a 125-channel softmax that gets
 - ✅ Correct user-mask input: MAISI 132-class labels with `body=200`.
 - ❌ Incorrect: feeding `0..124` AE-channel-space labels.
 
-If you have a mask in `0..124` space (e.g. from intermediate steps of a custom mask-DM pipeline), apply `remap_labels(mask, configs/label_dict_124_to_132.json)` first before passing it here.
+If you have a mask in `0..124` space (e.g. from intermediate steps of a custom mask-DM pipeline), apply `LabelMappingFile(configs/label_dict_124_to_132.json).build_remapper().remap(mask)` (`nvgenerate.mask.labels`) first before passing it here.
 
 ### Validation in the CLI
 
-`scripts/infer_image_from_mask.py::validate_user_mask` will:
+`UserMaskLoader().load(path)` (`nvgenerate.mask.user_mask`) will:
 
 - Confirm the mask is 1-channel integer NIfTI.
 - Warn (not error) if any voxel value is outside the MAISI 132-class vocabulary (`{0..132} ∪ {200}`).
@@ -115,15 +115,15 @@ If many voxel values fall outside the vocabulary you almost certainly forgot a r
 
 ## Configuration
 
-The config you pass to `-i` is `config_infer.json` (or one of the `config_infer_<XXg>_<dim>.json` presets). For the **per-knob walkthrough** — `modality`, `output_size`, `spacing = FOV / output_size`, AE sliding-window knobs (`_size` / `_overlap` / `_tp_num_splits`) keyed to GPU memory, `cfg_guidance_scale`, `num_inference_steps` — see the **"How to configure a run"** section in [`infer_mask-image-paired.md`](infer_mask-image-paired.md). The same presets apply here — this script consumes the same `config_infer.json`.
+The config you pass to `-i` is `config_infer.json` (or one of the `config_infer_<XXg>_<dim>.json` presets). For the **per-knob walkthrough** — `modality`, `output_size`, `spacing = FOV / output_size`, AE sliding-window knobs (`_size` / `_overlap` / `_tp_num_splits`) keyed to GPU memory, `cfg_guidance_scale`, `num_inference_steps` — see the **"How to configure a run"** section in [`infer_mask-image-paired.md`](infer_mask-image-paired.md). The same presets apply here — this command consumes the same `config_infer.json`.
 
 Quick reminder of the CT-specific knob most relevant to this skill:
 
-- `cfg_guidance_scale` (tumor-CFG in this pipeline) — classifier-free guidance scale on tumor presence. CFG runs the model twice per step (mask as-is vs mask with `remove_tumors()`) and amplifies the difference, strengthening tumor signal in the synthesized image. `0` (default) = off, correct whenever the mask has no tumors or you want unsteered output. `1..5` = stronger tumor enforcement (more artifact risk above 5). Doubles per-step compute when `> 0`. The same key name also lives in `config_maisi_diff_model_*.json` as the modality-CFG for MR image-only inference — see [`infer_image-only`](infer_image-only.md).
+- `cfg_guidance_scale` (tumor-CFG in this pipeline) — classifier-free guidance scale on tumor presence. CFG runs the model twice per step (mask as-is vs mask with `TumorRemover().remove(...)`) and amplifies the difference, strengthening tumor signal in the synthesized image. `0` (default) = off, correct whenever the mask has no tumors or you want unsteered output. `1..5` = stronger tumor enforcement (more artifact risk above 5). Doubles per-step compute when `> 0`. The same key name also lives in `config_maisi_diff_model_*.json` as the modality-CFG for MR image-only inference — see [`infer_image-only`](infer_image-only.md).
 
 ### Hard constraints on `output_size` + `spacing`
 
-Validated by `check_input_ct` / `check_input_mr` (in `scripts/sample_mask.py`):
+Validated by `CtMaskInputValidator` / `MrMaskInputValidator` (in `nvgenerate.mask.validation`):
 
 - `output_size[0] == output_size[1]`
 - `output_size[0] ∈ {256, 384, 512}`
@@ -148,13 +148,13 @@ Image intensity ranges:
 | CT (modality code `1..7`) | int16 NIfTI | HU, clipped to `[-1000, 1000]` |
 | MR (codes `8..32`) — n/a for this pipeline; provided for context | int16 NIfTI | `[0, +∞)` |
 
-Background voxels (where the mask is `0`) are set to `a_min` (CT: `-1000` HU) via `crop_img_body_mask`, preserving the body silhouette.
+Background voxels (where the mask is `0`) are set to `a_min` (CT: `-1000` HU) via `MaskConditionedImageSampler.crop_to_body(...)`, preserving the body silhouette.
 
-## Related scripts
+## Related code
 
-| Script | Role |
+| Module | Role |
 |---|---|
-| `scripts/infer_image_from_mask.py` | CLI for this skill. Loads models, validates the user mask, calls `ldm_conditional_sample_one_image`, writes the NIfTIs. |
-| `scripts/sample.py` (`LDMSampler.sample_one_pair`) | Library wrapper used by the paired pipeline. Re-exports the same core sampler. |
-| `scripts/download_model_data.py` | Downloads ControlNet + image AE + image DM weights. Run once before inference. |
-| `scripts/utils.py` (`add_body_envelope`, `binarize_labels`, `remap_labels`) | Mask preprocessing utilities — needed for Options A/B above and for converting 0..124 → 132-class. |
+| `src/nvgenerate/image/cli/image_inference.py` (`nv-generate-image-infer`) | CLI for this skill. Loads models, validates the user mask via `UserMaskLoader`, calls `MaskConditionedImageSampler().sample(...)`, writes the NIfTIs. |
+| `src/nvgenerate/image/mask_conditioned.py` (`MaskConditionedImageSampler`) | Image-from-mask sampler used by both this CLI and the paired pipeline. |
+| `src/nvgenerate/adapter/download.py` (`python -m nvgenerate.adapter.download`) | Downloads ControlNet + image AE + image DM weights. Run once before inference. |
+| `src/nvgenerate/mask/body_envelope.py`, `src/nvgenerate/mask/augmentation.py` (`TensorLabelRemapper`), `src/nvgenerate/mask/labels.py` (`LabelMappingFile`), `src/nvgenerate/controlnet/conditioning.py` (`BinaryLabelEncoder`) | Mask preprocessing utilities — needed for Options A/B above and for converting 0..124 → 132-class. |

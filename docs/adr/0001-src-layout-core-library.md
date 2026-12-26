@@ -4,6 +4,8 @@ status: accepted
 
 # 核心逻辑采用 src layout 与内外层分离
 
+> 修订说明：本 ADR 的目录结构与“`scripts/` 作为薄入口”的约定已被 [ADR-0005](0005-ordo-template-and-package-layout.md) 修订（`scripts/` 不再保留，命令入口迁入 `src/nvgenerate/` 的 `adapter`）。原文保留，其余决策仍然有效。
+
 为支持 RFlow、VP-DDPM、随机轨迹策略和医学 RLVR，项目将新增发行包名 `nv-generate-ctmr`、导入名 `nvgenerate` 的可安装核心库。核心逻辑放在 `src/nvgenerate/`，不把业务规则继续堆入 `scripts/`；本轮只记录设计，不创建实现。
 
 ## 结构

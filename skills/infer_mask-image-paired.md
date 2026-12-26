@@ -1,18 +1,18 @@
 ---
 name: infer_mask-image-paired
-description: How to run paired mask + image generation with NV-Generate-CTMR. Generates a 3D mask (either from anatomy_size or by retrieving a real training mask) and then a paired CT/MR image conditioned on that mask via ControlNet. Trigger when the user asks "how do I generate a mask and image together", "how does LDMSampler work", "what does scripts.inference do", or wants help running the README §2.3 CT Paired Image/Mask command.
+description: How to run paired mask + image generation with NV-Generate-CTMR. Generates a 3D mask (either from anatomy_size or by retrieving a real training mask) and then a paired CT/MR image conditioned on that mask via ControlNet. Trigger when the user asks "how do I generate a mask and image together", "how does PairedImageMaskSampler work", "what does nv-generate-infer do", or wants help running the README §2.3 CT Paired Image/Mask command.
 ---
 
 # Mask + image paired inference
 
-This skill covers the **paired generation** pipeline: mask first, then image conditioned on that mask. The CLI is `scripts.inference`, which instantiates `LDMSampler` and calls `sample_multiple_images`. This is the path used in README §2.3 (CT Paired Image/Mask Generation).
+This skill covers the **paired generation** pipeline: mask first, then image conditioned on that mask. The CLI is `nv-generate-infer` (`nvgenerate.image.cli.inference`), which instantiates `PairedImageMaskSampler` and calls `sample_multiple_images`. This is the path used in README §2.3 (CT Paired Image/Mask Generation).
 
 Two algorithms run sequentially:
 
 1. **Mask stage** — see the `infer_mask-only` skill.
 2. **Image stage** — see the `infer_image-from-mask` skill.
 
-This skill explains how they're chained, the LDMSampler state required, and the configuration knobs.
+This skill explains how they're chained, the `PairedImageMaskSampler` collaborators required, and the configuration knobs.
 
 ## Command to run
 
@@ -20,7 +20,7 @@ This skill explains how they're chained, the LDMSampler state required, and the 
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
 network="rflow"                       # or "ddpm"
 generate_version="rflow-ct"           # or "ddpm-ct"
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_${network}.json \
     -i ./configs/config_infer.json \
     -e ./configs/environment_${generate_version}.json \
@@ -46,7 +46,7 @@ Concrete worked example for a 24 GB GPU. Path B is the simpler default — you a
 ```bash
 # 1. Download all required weights + the mask database (one-time, ~10 GB).
 #    No --model_only flag — the mask DB and anatomy-size JSON are also needed.
-python -m scripts.download_model_data --version rflow-ct --root_dir "./"
+python -m nvgenerate.adapter.download --version rflow-ct --root_dir "./"
 
 # 2. Pick a config_infer_<XXg>_<dim>.json preset matching your GPU + output_size.
 #    For 24 GB + 512×512×128 chest CT, use config_infer_24g_512x512x128.json.
@@ -60,7 +60,7 @@ python -m scripts.download_model_data --version rflow-ct --root_dir "./"
 
 # 3. Run inference.
 export MONAI_DATA_DIRECTORY="./temp_work_dir"
-python -m scripts.inference \
+nv-generate-infer \
     -t ./configs/config_network_rflow.json \
     -i ./configs/config_infer_24g_512x512x128.json \
     -e ./configs/environment_rflow-ct.json \
@@ -117,11 +117,11 @@ Pick FOV from the anatomy-recommended table (step 1), pick `output_size` from th
 
 ### 4. Modality-CFG → not used in this pipeline
 
-This pipeline is CT-only and modality is fixed at `CT=1`, so modality-CFG has nothing to amplify. The modality-CFG version of `cfg_guidance_scale` lives in `config_maisi_diff_model_*.json` and is read by `scripts.diff_model_infer` ([`infer_image-only`](infer_image-only.md)), where it is required for MR — see that skill.
+This pipeline is CT-only and modality is fixed at `CT=1`, so modality-CFG has nothing to amplify. The modality-CFG version of `cfg_guidance_scale` lives in `config_maisi_diff_model_*.json` and is read by `nv-generate-diff-infer` ([`infer_image-only`](infer_image-only.md)), where it is required for MR — see that skill.
 
 ### 5. `cfg_guidance_scale` (tumor-CFG in this pipeline)
 
-Classifier-free guidance (CFG) scale on tumor presence. CFG runs the model twice per step (mask as-is vs mask with `remove_tumors()`) and amplifies the difference, strengthening tumor signal in the synthesized image. CT-only. `0` (default) = off. `1..5` = stronger tumor enforcement, growing artifact risk above 5. Doubles per-step compute when `> 0`. Same key name as the modality-CFG (step 4) — semantics depend on which script reads the config: tumor here, modality in `scripts.diff_model_infer`.
+Classifier-free guidance (CFG) scale on tumor presence. CFG runs the model twice per step (mask as-is vs mask with `TumorRemover().remove(...)`) and amplifies the difference, strengthening tumor signal in the synthesized image. CT-only. `0` (default) = off. `1..5` = stronger tumor enforcement, growing artifact risk above 5. Doubles per-step compute when `> 0`. Same key name as the modality-CFG (step 4) — semantics depend on which command reads the config: tumor here, modality in `nv-generate-diff-infer`.
 
 ### 6. `num_inference_steps`
 
@@ -158,16 +158,16 @@ For each successful generation, two files are saved to `output_dir`:
 - `sample_<timestamp>_image.nii.gz` — synthetic CT/MR
 - `sample_<timestamp>_label.nii.gz` — full 132-label MAISI mask (Path A) or filtered to `anatomy_list` (Path B)
 
-## Related scripts
+## Related code
 
-| Script | Role |
+| Module | Role |
 |---|---|
-| `scripts/inference.py` | CLI entry point for this skill. |
-| `scripts/sample.py` (`LDMSampler`) | Orchestrator: dispatches the mask stage and the image stage, applies the QC retry loop. |
-| `scripts/sample_mask.py` | Path A mask DM (`ldm_conditional_sample_one_mask`). |
-| `scripts/find_masks.py` | Path B exact-match DB lookup (`find_masks`). |
-| `scripts/infer_image_from_mask.py` | Image-from-mask pipeline (called from the orchestrator's image stage). |
-| `scripts/download_model_data.py` | Downloads mask DM + image DM + ControlNet weights. |
+| `src/nvgenerate/image/cli/inference.py` (`nv-generate-infer`) | CLI entry point for this skill. |
+| `src/nvgenerate/image/paired_generation.py` (`PairedImageMaskSampler`) | Orchestrator: dispatches the mask stage and the image stage, applies the QC retry loop. |
+| `src/nvgenerate/mask/generation.py` (`MaskDiffusionSampler`) | Path A mask DM (`sample(...)`). |
+| `src/nvgenerate/mask/retrieval.py` (`MaskDatabaseFinder`) | Path B exact-match DB lookup (`find(...)`). |
+| `src/nvgenerate/image/mask_conditioned.py` (`MaskConditionedImageSampler`) | Image-from-mask pipeline (used by the orchestrator's image stage). |
+| `src/nvgenerate/adapter/download.py` (`python -m nvgenerate.adapter.download`) | Downloads mask DM + image DM + ControlNet weights. |
 
 ## Related skills
 

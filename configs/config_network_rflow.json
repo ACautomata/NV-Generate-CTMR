@@ -117,7 +117,7 @@
         "dim_split": 1
     },
     "mask_generation_diffusion_def": {
-        "_target_": "scripts.adagn_unet.DiffusionModelUNetMaisiAdaGN",
+        "_target_": "nvgenerate.adapter.adagn_unet.DiffusionModelUNetMaisiAdaGN",
         "spatial_dims": "@spatial_dims",
         "in_channels": "@latent_channels",
         "out_channels": "@latent_channels",

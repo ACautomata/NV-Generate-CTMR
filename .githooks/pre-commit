@@ -1,8 +1,5 @@
 #!/bin/sh
-# Enforce Git Flow branch names, then run the project's pre-commit checks.
+# Reject commits on protected/non-Git-Flow branches and enforce Python OOP rules on staged files.
 set -eu
 repo_root=$(git rev-parse --show-toplevel)
-python3 "$repo_root/scripts/lint_git.py" branch
-if [ -f "$repo_root/.pre-commit-config.yaml" ]; then
-    exec python3 -m pre_commit run --hook-stage pre-commit "$@"
-fi
+make -s --no-print-directory -C "$repo_root" hook-pre-commit || exit 1

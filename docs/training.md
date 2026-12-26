@@ -8,9 +8,11 @@
 
 Training data preparation can be found in [../data/README.md](../data/README.md).
 
+Commands below use the installed `nv-generate-*` console scripts (created by `make setup`); `torchrun` launches use the `python -m nvgenerate.<module>.cli.<module>` module forms.
+
 ## 3D Autoencoder (VAE) Training
 
-Please refer to [train_vae_tutorial.ipynb](../train_vae_tutorial.ipynb) for the tutorial for MAISI VAE model training.
+Please refer to [notebooks/train_vae_tutorial.ipynb](../notebooks/train_vae_tutorial.ipynb) for the tutorial for MAISI VAE model training.
 
 The information for the training hyperparameters and data processing parameters, like learning rate and patch size, are stored in [../configs/config_maisi_vae_train.json](../configs/config_maisi_vae_train.json). The provided configuration works for 16G V100 GPU. Please feel free to tune the parameters for your datasets and device.
 
@@ -38,7 +40,7 @@ The information for the training hyperparameters and data processing parameters,
 
 ## 3D Latent Diffusion Training
 
-Please refer to [train_diff_unet_tutorial.ipynb](../train_diff_unet_tutorial.ipynb) for the tutorial for MAISI diffusion model training.
+Please refer to [notebooks/train_diff_unet_tutorial.ipynb](../notebooks/train_diff_unet_tutorial.ipynb) for the tutorial for MAISI diffusion model training.
 
 ```bash
 export NUM_GPUS_PER_NODE=8
@@ -48,17 +50,17 @@ torchrun \
     --nproc_per_node=${NUM_GPUS_PER_NODE} \
     --nnodes=1 \
     --master_addr=localhost --master_port=1234 \
-    -m scripts.diff_model_train -t ./configs/config_network_${network}.json -c ./configs/config_maisi_diff_model_${generate_version}.json -e ./configs/environment_maisi_diff_model_${generate_version}.json -g ${NUM_GPUS_PER_NODE}
+    -m nvgenerate.training.cli.diffusion_training -t ./configs/config_network_${network}.json -c ./configs/config_maisi_diff_model_${generate_version}.json -e ./configs/environment_maisi_diff_model_${generate_version}.json -g ${NUM_GPUS_PER_NODE}
 ```
 
-To run the diffusion model training script with MAISI Rectified flow for MRI, please run the code above with:
+To run the diffusion model training command with MAISI Rectified flow for MRI, please run the code above with:
 
 ```bash
 network="rflow"
 generate_version="rflow-mr"
 ```
 
-To run the diffusion model training script with MAISI DDPM for CT, please run the code above with:
+To run the diffusion model training command with MAISI DDPM for CT, please run the code above with:
 
 ```bash
 network="ddpm"
@@ -67,7 +69,7 @@ generate_version="ddpm-ct"
 
 ## 3D ControlNet Training
 
-Please refer to [train_controlnet_tutorial.ipynb](../train_controlnet_tutorial.ipynb) for the tutorial for MAISI controlnet model training.
+Please refer to [notebooks/train_controlnet_tutorial.ipynb](../notebooks/train_controlnet_tutorial.ipynb) for the tutorial for MAISI controlnet model training.
 
 We provide a [training config](../configs/config_maisi_controlnet_train.json) executing finetuning for pretrained ControlNet with a new class (i.e., Kidney Tumor).
 When finetuning with other new class names, please update the `weighted_loss_label` in training config
@@ -89,24 +91,24 @@ To train with a single GPU, please run:
 ```bash
 network="rflow"
 generate_version="rflow-ct"
-python -m scripts.train_controlnet -t ./configs/config_network_${network}.json -c ./configs/config_maisi_diff_model_${generate_version}.json -e ./configs/environment_maisi_diff_model_${generate_version}.json -g 1
+nv-generate-train-controlnet -t ./configs/config_network_${network}.json -c ./configs/config_maisi_controlnet_train_${generate_version}.json -e ./configs/environment_maisi_controlnet_train_${generate_version}.json -g 1
 ```
 
-To run the ControlNet model training script with MAISI Rectified flow for MRI, please run the code above with:
+To run the ControlNet model training command with MAISI Rectified flow for MRI, please run the code above with:
 
 ```bash
 network="rflow"
 generate_version="rflow-mr"
 ```
 
-To run the ControlNet model training script with MAISI DDPM for CT, please run the code above with:
+To run the ControlNet model training command with MAISI DDPM for CT, please run the code above with:
 
 ```bash
 network="ddpm"
 generate_version="ddpm-ct"
 ```
 
-The training script also enables multi-GPU training. For instance, if you are using eight GPUs, you can run the training script with the following command:
+The training command also enables multi-GPU training. For instance, if you are using eight GPUs, you can run the training command with the following command:
 
 ```bash
 export NUM_GPUS_PER_NODE=8
@@ -116,10 +118,10 @@ torchrun \
     --nproc_per_node=${NUM_GPUS_PER_NODE} \
     --nnodes=1 \
     --master_addr=localhost --master_port=1234 \
-    -m scripts.train_controlnet -t ./configs/config_network_${network}.json -c ./configs/config_maisi_controlnet_train_${generate_version}.json -e ./configs/environment_maisi_controlnet_train_${generate_version}.json -g ${NUM_GPUS_PER_NODE}
+    -m nvgenerate.controlnet.cli.controlnet_training -t ./configs/config_network_${network}.json -c ./configs/config_maisi_controlnet_train_${generate_version}.json -e ./configs/environment_maisi_controlnet_train_${generate_version}.json -g ${NUM_GPUS_PER_NODE}
 ```
 
-Please also check [train_controlnet_tutorial.ipynb](../train_controlnet_tutorial.ipynb) for more details about data preparation and training parameters.
+Please also check [notebooks/train_controlnet_tutorial.ipynb](../notebooks/train_controlnet_tutorial.ipynb) for more details about data preparation and training parameters.
 
 ## Training GPU Memory Usage
 

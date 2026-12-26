@@ -28,7 +28,7 @@
 **Solution:** MR generation (`rflow-mr`) requires `monai>=1.5.0`. CT generation works with `monai>=1.3.2`. Upgrade with:
 
 ```bash
-pip install --upgrade monai>=1.5.0
+pip install --upgrade "monai>=1.5.0"
 ```
 
 ### Model Weight Download Issues
@@ -39,7 +39,7 @@ pip install --upgrade monai>=1.5.0
 
 - Ensure you have a working internet connection.
 - Try setting the `MONAI_DATA_DIRECTORY` environment variable to a writable directory.
-- Download manually using `python -m scripts.download_model_data --version <version> --root_dir "./" --model_only`.
+- Download manually using `python -m nvgenerate.adapter.download --version <version> --root_dir "./" --model_only`.
 - Check the [HuggingFace model pages](https://huggingface.co/nvidia/NV-Generate-CT) for any access requirements.
 
 ### Incorrect HU Values in Generated CT
