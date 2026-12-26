@@ -126,7 +126,9 @@ class InferenceModelLoader:
         del ckpt_mae
 
         mask_diffusion_unet = self.model_factory.define_instance("mask_generation_diffusion_def").to(model_device)
-        ckpt_mdm = torch.load(self.args.trained_mask_generation_diffusion_path, map_location=model_device, weights_only=True)
+        # Legacy paired inference (scripts/inference.py) loaded this checkpoint with
+        # weights_only=False; keep that so checkpoints carrying non-tensor metadata still load.
+        ckpt_mdm = torch.load(self.args.trained_mask_generation_diffusion_path, map_location=model_device, weights_only=False)
         mask_diffusion_unet.load_state_dict(ckpt_mdm["unet_state_dict"])
         mask_scale_factor = ckpt_mdm["scale_factor"].to(model_device)
         del ckpt_mdm

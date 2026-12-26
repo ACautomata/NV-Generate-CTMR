@@ -35,6 +35,7 @@ from monai.transforms import (
     RandShiftIntensityd,
     RandSpatialCropd,
     RandZoomd,
+    Resized,
     ResizeWithPadOrCropd,
     ScaleIntensityRanged,
     ScaleIntensityRangePercentilesd,
@@ -318,3 +319,52 @@ class VAETransform:
 
         transform = self.transform_dict[modality]
         return transform(img)
+
+
+class TrainingDataTransformFactory:
+    """Build the MONAI preprocessing pipeline used to create diffusion training data."""
+
+    def __init__(self, fixed_intensity_factory: FixedIntensityTransformFactory | None = None) -> None:
+        self.fixed_intensity_factory = fixed_intensity_factory if fixed_intensity_factory is not None else FixedIntensityTransformFactory()
+
+    def create(self, dim: tuple | None = None, modality: str = "unknown") -> Compose:
+        """Create a set of MONAI transforms for preprocessing an image into the model's input format.
+
+        Args:
+            dim: New dimensions for resizing. Defaults to None (no resize).
+            modality: Imaging modality string (for example ``"ct"`` or ``"mri"``).
+
+        Returns:
+            Composed MONAI transforms.
+        """
+        if "mri" in modality:
+            modality = "mri"
+        if "ct" in modality:
+            modality = "ct"
+
+        if modality in SUPPORT_MODALITIES:
+            intensity_transforms = self.fixed_intensity_factory.create(modality=modality)
+        else:
+            intensity_transforms = []
+
+        if dim:
+            return Compose(
+                [
+                    LoadImaged(keys="image"),
+                    EnsureChannelFirstd(keys="image"),
+                    Orientationd(keys="image", axcodes="RAS"),
+                    EnsureTyped(keys="image", dtype=torch.float32),
+                ]
+                + intensity_transforms
+                + [
+                    Resized(keys="image", spatial_size=dim, mode="trilinear"),
+                ]
+            )
+        return Compose(
+            [
+                LoadImaged(keys="image"),
+                EnsureChannelFirstd(keys="image"),
+                Orientationd(keys="image", axcodes="RAS"),
+            ]
+            + intensity_transforms
+        )

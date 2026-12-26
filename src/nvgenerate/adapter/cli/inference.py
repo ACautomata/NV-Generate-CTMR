@@ -9,7 +9,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""CLI entry point for paired CT image/mask generation (replaces ``python -m scripts.inference``)."""
+"""CLI entry point for paired CT image/mask generation (replaces the legacy paired inference script)."""
 
 from __future__ import annotations
 
@@ -369,7 +369,7 @@ class PairedInferenceCommand:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Console entry point: ``nv-generate-infer`` (equivalent to the old ``python -m scripts.inference``)."""
+    """Console entry point: ``nv-generate-infer`` (equivalent to the legacy paired inference script)."""
     PairedInferenceCommand().run(argv)
 
 

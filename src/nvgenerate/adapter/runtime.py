@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import subprocess
 import tempfile
 from datetime import timedelta
@@ -21,7 +22,17 @@ from typing import Any
 
 import torch
 import torch.distributed as dist
-from monai.utils import RankFilter
+from monai.utils import RankFilter, set_determinism
+
+
+class DeterminismSeeder:
+    """Seed MONAI/Torch determinism from an optional user seed (random seed when omitted)."""
+
+    def apply(self, seed: int | None = None) -> int:
+        """Set determinism with ``seed`` (or a random seed in ``0..99999``) and return the chosen seed."""
+        random_seed = random.randint(0, 99999) if seed is None else seed
+        set_determinism(random_seed)
+        return random_seed
 
 
 class LoggerConfigurator:
@@ -52,6 +63,16 @@ class DistributedRuntime:
         else:
             local_rank = 0
             world_size = 1
+        device = torch.device("cuda", local_rank)
+        torch.cuda.set_device(device)
+        return local_rank, world_size, device
+
+    def join_torchrun(self, timeout_seconds: int = 7200) -> tuple[int, int, torch.device]:
+        """Join an existing torchrun process group via env:// with the given NCCL timeout."""
+        dist.init_process_group(backend="nccl", init_method="env://", timeout=timedelta(seconds=timeout_seconds))
+
+        local_rank = int(os.environ["LOCAL_RANK"])
+        world_size = int(dist.get_world_size())
         device = torch.device("cuda", local_rank)
         torch.cuda.set_device(device)
         return local_rank, world_size, device

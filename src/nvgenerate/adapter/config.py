@@ -53,6 +53,15 @@ class RepositoryLayout:
         candidate = Path(path).expanduser()
         return candidate if candidate.is_absolute() else self._root / candidate
 
+    def resolve_attributes(self, namespace: Namespace, keys: tuple[str, ...]) -> None:
+        """Resolve string (or list-of-string) path values on ``namespace`` against the repository root."""
+        for key in keys:
+            value = getattr(namespace, key, None)
+            if isinstance(value, str):
+                setattr(namespace, key, str(self.resolve(value)))
+            elif isinstance(value, list):
+                setattr(namespace, key, [str(self.resolve(item)) if isinstance(item, str) else item for item in value])
+
     def _discover_root(self) -> Path:
         override = os.environ.get(REPO_ROOT_ENV_VAR)
         if override:

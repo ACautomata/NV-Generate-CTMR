@@ -18,7 +18,7 @@ from typing import Any
 
 import torch
 from monai.data import CacheDataset, DataLoader, partition_dataset
-from monai.transforms import Compose, EnsureTyped, Lambdad, LoadImaged, Orientationd
+from monai.transforms import Compose, EnsureChannelFirstd, EnsureTyped, Lambdad, LoadImaged, Orientationd
 
 
 class ControlNetDataLoaderBuilder:
@@ -128,3 +128,84 @@ class ControlNetDataLoaderBuilder:
         if fold is not None:
             return new_list_files_train, new_list_files_val
         return new_list_files, []
+
+
+class LatentDiffusionDataLoaderBuilder:
+    """Build MONAI train data loaders for latent diffusion UNet training from a JSON data list."""
+
+    def load_filenames(self, data_list_path: str) -> list[str]:
+        """Load the ``training`` image list from ``data_list_path`` and map to ``_emb.nii.gz`` latent names."""
+        with open(data_list_path) as file:
+            json_data = json.load(file)
+        filenames_train = json_data["training"]
+        return [entry["image"].replace(".nii.gz", "_emb.nii.gz") for entry in filenames_train]
+
+    def collect_files(
+        self,
+        filenames_train: list[str],
+        embedding_base_dir: str,
+        include_body_region: bool = False,
+        include_modality: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Build dataset entries for existing embeddings plus their sidecar JSON metadata paths."""
+        train_files: list[dict[str, Any]] = []
+        for filename in filenames_train:
+            str_img = os.path.join(embedding_base_dir, filename)
+            if not os.path.exists(str_img):
+                continue
+
+            str_info = os.path.join(embedding_base_dir, filename) + ".json"
+            train_files_i: dict[str, Any] = {"image": str_img, "spacing": str_info}
+            if include_body_region:
+                train_files_i["top_region_index"] = str_info
+                train_files_i["bottom_region_index"] = str_info
+            if include_modality:
+                train_files_i["modality"] = str_info
+            train_files.append(train_files_i)
+        return train_files
+
+    def build(
+        self,
+        train_files: list[dict[str, Any]],
+        device,
+        cache_rate: float,
+        num_workers: int = 2,
+        batch_size: int = 1,
+        include_body_region: bool = False,
+        include_modality: bool = True,
+        modality_mapping: dict | None = None,
+    ) -> DataLoader:
+        """Create the cache dataset and shuffled training data loader.
+
+        Sidecar JSON files supply ``spacing``, ``top_region_index``,
+        ``bottom_region_index`` and ``modality``; spacing and region indices are
+        scaled by 1e2 and modality is mapped through ``modality_mapping``.
+        """
+        train_transforms_list = [
+            LoadImaged(keys=["image"]),
+            EnsureChannelFirstd(keys=["image"]),
+            Lambdad(keys="spacing", func=lambda x: self._load_data_from_file(x, "spacing")),
+            Lambdad(keys="spacing", func=lambda x: x * 1e2),
+        ]
+        if include_body_region:
+            train_transforms_list += [
+                Lambdad(keys="top_region_index", func=lambda x: self._load_data_from_file(x, "top_region_index")),
+                Lambdad(keys="bottom_region_index", func=lambda x: self._load_data_from_file(x, "bottom_region_index")),
+                Lambdad(keys="top_region_index", func=lambda x: x * 1e2),
+                Lambdad(keys="bottom_region_index", func=lambda x: x * 1e2),
+            ]
+        if include_modality:
+            train_transforms_list += [
+                Lambdad(keys="modality", func=lambda x: modality_mapping[self._load_data_from_file(x, "modality", False)]),
+                EnsureTyped(keys=["modality"], dtype=torch.long),
+            ]
+        train_transforms = Compose(train_transforms_list)
+
+        train_ds = CacheDataset(data=train_files, transform=train_transforms, cache_rate=cache_rate, num_workers=num_workers)
+        return DataLoader(train_ds, num_workers=6, batch_size=batch_size, shuffle=True)
+
+    def _load_data_from_file(self, file_path: str, key: str, convert_to_float: bool = True):
+        with open(file_path) as file:
+            if convert_to_float:
+                return torch.FloatTensor(json.load(file)[key])
+            return json.load(file)[key]

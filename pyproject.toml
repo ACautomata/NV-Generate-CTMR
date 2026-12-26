@@ -23,9 +23,9 @@ dependencies = [
     "einops>=0.7.0",
     "huggingface-hub>=0.20.0",
     "tqdm>=4.65.0",
-    "fire>=0.5.0",
     "tensorboard>=2.14.0",
     "PyYAML>=6.0",
+    "torchvision>=0.16.0",
 ]
 
 [project.optional-dependencies]
@@ -36,7 +36,14 @@ dev = [
 ]
 
 [project.scripts]
+nv-generate-create-training-data = "nvgenerate.adapter.cli.training_data:main"
+nv-generate-diff-infer = "nvgenerate.adapter.cli.diff_inference:main"
+nv-generate-fid = "nvgenerate.adapter.cli.fid_evaluation:main"
+nv-generate-image-infer = "nvgenerate.adapter.cli.image_inference:main"
+nv-generate-image-infer-batch = "nvgenerate.adapter.cli.image_inference_batch:main"
 nv-generate-infer = "nvgenerate.adapter.cli.inference:main"
+nv-generate-train-controlnet = "nvgenerate.adapter.cli.controlnet_training:main"
+nv-generate-train-diffusion = "nvgenerate.adapter.cli.diffusion_training:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nvgenerate", "notebooks"]
@@ -67,9 +74,6 @@ exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP"]
 ignore = ["E501", "N812"]  # E501: line length handled by formatter; N812: `functional as F` is standard PyTorch convention
-
-[tool.ruff.lint.per-file-ignores]
-"scripts/compute_fid_2-5d_ct.py" = ["N999"]  # hyphenated filename cannot be renamed
 
 [tool.ruff.format]
 quote-style = "double"
