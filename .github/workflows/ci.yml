@@ -14,6 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Restore pull request branch name for hooks
+        if: github.event_name == 'pull_request'
+        run: git switch --create "$GITHUB_HEAD_REF"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
